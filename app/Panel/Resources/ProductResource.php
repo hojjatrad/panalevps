@@ -7,6 +7,7 @@ namespace App\Panel\Resources;
 use App\Core\Support\Fa;
 use App\Enums\ServiceStatus;
 use App\Models\Category;
+use App\Models\Inbound;
 use App\Models\Product;
 use App\Models\Server;
 use App\Models\Service;
@@ -15,6 +16,7 @@ use App\Panel\Column;
 use App\Panel\Field;
 use App\Panel\Filter;
 use App\Panel\Resource;
+use App\Services\Vpn\InboundService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -92,13 +94,17 @@ final class ProductResource extends Resource
     /** @return list<array<string,mixed>> */
     private function serverOptions(): array
     {
-        return array_values(Server::query()->with('location')->orderBy('sort')->limit(300)->get()->map(fn (Server $s): array => ['id' => $s->id, 'name' => $s->name, 'location' => $s->location?->label(), 'active' => $s->is_active, 'inbounds' => array_map(fn ($i): array => ['id' => $i['id'], 'name' => $i['name'], 'protocol' => $i['protocol'] ?? ''], array_values((array) ($s->structure['inbounds'] ?? []))), 'label' => $s->structure['label'] ?? 'Inbound'])->all());
+        return array_values(Server::query()->with(['location', 'inbounds' => fn ($q) => $q->whereNull('missing_at')->orderBy('sort')->orderBy('id')])->orderBy('sort')->limit(300)->get()->map(function (Server $s): array {
+            $types = array_column((array) ($s->structure['inbounds'] ?? []), 'id', 'id');
+
+            return ['id' => $s->id, 'name' => $s->name, 'location' => $s->location?->label(), 'active' => $s->is_active, 'inbounds' => $s->inbounds->map(fn (Inbound $i): array => ['id' => $types[$i->remote_id] ?? $i->remote_id, 'name' => $i->name, 'protocol' => (string) $i->protocol, 'off' => ! $i->sells()])->all(), 'label' => $s->structure['label'] ?? 'Inbound'];
+        })->all());
     }
 
     public function extraValues(?Model $record): array
     {
         /** @var Product|null $record */
-        return ['servers' => $record === null ? [] : $record->servers()->get()->map(fn (Server $s): array => ['id' => $s->id, 'inbounds' => array_values((array) (json_decode((string) $s->getRelationValue('pivot')?->getAttribute('inbounds'), true) ?: []))])->all()];
+        return ['servers' => $record === null ? [] : $record->servers()->get()->map(fn (Server $s): array => ['id' => $s->id, 'inbounds' => InboundService::chosen($s->getRelationValue('pivot'))])->all()];
     }
 
     public function saving(array $data, ?Model $record): array

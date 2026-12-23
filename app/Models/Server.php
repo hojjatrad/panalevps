@@ -46,6 +46,12 @@ class Server extends BaseModel
         return $this->hasMany(Service::class);
     }
 
+    /** @return HasMany<Inbound, $this> */
+    public function inbounds(): HasMany
+    {
+        return $this->hasMany(Inbound::class);
+    }
+
     /** @return BelongsToMany<Product, $this> */
     public function products(): BelongsToMany
     {

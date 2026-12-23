@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\Service;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Services\Vpn\InboundService;
 use App\Services\WalletService;
 use App\Vpn\Data\UserSpec;
 use Carbon\CarbonImmutable;
@@ -132,6 +133,17 @@ final class AdminTest extends BotTestCase
 
         $boss->press('a.re:products:'.$product->id)->tap('سرورها');
         $this->assertStringContainsString('✅ ترکیه', implode(' ', $boss->buttons()));
+
+        // انتخاب اینباند برای همان سرور
+        $second->update(['structure' => ['inbounds' => [['id' => 7, 'name' => 'Reality'], ['id' => 8, 'name' => 'WebSocket']]]]);
+        app(InboundService::class)->sync($second);
+        $boss->press('a.re:products:'.$product->id)->tap('سرورها')->tap('اینباندها')->tap('▫️ WebSocket');
+        $this->assertSame('[8]', $product->servers()->first()?->getRelationValue('pivot')->getAttribute('inbounds'));
+        $boss->tap('✅ WebSocket')->tap('▫️ Reality');
+        $this->assertSame('[7]', $product->servers()->first()?->getRelationValue('pivot')->getAttribute('inbounds'));
+        $boss->tap('بازگشت');
+        $this->assertStringContainsString('کدام سرورها', $boss->screen());
+
         $boss->press('a.re:products:'.$product->id)->tap('قیمت')->send('99000');
         $this->assertSame(99000, $product->refresh()->price);
     }

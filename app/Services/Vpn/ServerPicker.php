@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Collection;
 /** انتخاب سرور با در نظر گرفتن ظرفیت، سلامت و روش تقسیم بار. */
 final class ServerPicker
 {
+    public function __construct(private readonly InboundService $inbounds) {}
+
     /** @return Collection<int, Server> سرورهای مناسب، بهترین اول */
     public function candidates(Product $product, Bot $bot, ?int $locationId = null): Collection
     {
@@ -23,8 +25,8 @@ final class ServerPicker
             ->where(fn ($q) => $q->whereNull('servers.bot_id')->orWhere('servers.bot_id', $bot->id))
             ->when($locationId, fn ($q) => $q->where('servers.location_id', $locationId))
             ->when($allowed !== [], fn ($q) => $q->whereIn('servers.id', $allowed))
-            ->with('location')->withCount(['services as load_count' => fn ($q) => $q->whereIn('status', [ServiceStatus::Active, ServiceStatus::OnHold, ServiceStatus::Pending])])->get()
-            ->filter(fn (Server $s): bool => $s->capacity === null || $s->load_count < $s->capacity);
+            ->with(['location', 'inbounds' => fn ($q) => $q->withTrashed()])->withCount(['services as load_count' => fn ($q) => $q->whereIn('status', [ServiceStatus::Active, ServiceStatus::OnHold, ServiceStatus::Pending])])->get()
+            ->filter(fn (Server $s): bool => ($s->capacity === null || $s->load_count < $s->capacity) && $this->inbounds->usable($s, InboundService::chosen($s->getRelationValue('pivot'))) !== null);
 
         return match (setting('shop.balancing', 'least')) {
             'random' => $servers->shuffle()->values(),

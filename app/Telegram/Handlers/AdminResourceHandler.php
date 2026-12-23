@@ -8,6 +8,7 @@ use App\Core\Support\Fa;
 use App\Core\Support\Jalali;
 use App\Exceptions\ShopException;
 use App\Models\Admin;
+use App\Models\Inbound;
 use App\Models\Order;
 use App\Models\Server;
 use App\Models\User;
@@ -246,9 +247,40 @@ final class AdminResourceHandler
     {
         $linked = array_column((array) $this->manager->values($r, $record)['servers'], 'id');
         $base = $r::key().':'.$record->getKey();
-        $rows = Server::query()->with('location')->orderBy('sort')->orderBy('id')->limit(60)->get();
-        $buttons = $rows->map(fn (Server $s): array => Btn::cb((in_array($s->id, $linked, true) ? '✅ ' : '▫️ ').Str::limit($s->name.($s->location !== null ? ' • '.$s->location->name : ''), 40), "a.rs:{$base}:{$index}:{$s->id}"));
-        $ctx->show(Screen::make(($notice !== null ? $notice."\n\n" : '').bt($rows->isEmpty() ? 'admin.no_servers' : 'admin.pick_servers', ['name' => $r->title($record), 'count' => Fa::digits(count($linked))]))->grid($buttons, 1)->back('a.rv:'.$base));
+        $rows = Server::query()->with('location')->withCount(['inbounds' => fn ($q) => $q->whereNull('missing_at')])->orderBy('sort')->orderBy('id')->limit(45)->get();
+        $screen = Screen::make(($notice !== null ? $notice."\n\n" : '').bt($rows->isEmpty() ? 'admin.no_servers' : 'admin.pick_servers', ['name' => $r->title($record), 'count' => Fa::digits(count($linked))]));
+        foreach ($rows as $s) {
+            $on = in_array($s->id, $linked, true);
+            $screen->row(Btn::cb(($on ? '✅ ' : '▫️ ').Str::limit($s->name.($s->location !== null ? ' • '.$s->location->name : ''), 40), "a.rs:{$base}:{$index}:{$s->id}"), ...($on && (int) $s->getAttribute('inbounds_count') > 1 ? [Btn::cb('⚙️ اینباندها', "a.ri:{$base}:{$index}:{$s->id}")] : []));
+        }
+        $ctx->show($screen->back('a.rv:'.$base));
+    }
+
+    /** a.ri:بخش:شناسه:فیلد:سرور[:ردیف اینباند] — اینباندهایی که این محصول روی آن سرور استفاده می‌کند؛ بدون انتخاب یعنی همه */
+    public function inbounds(Ctx $ctx): void
+    {
+        $this->guard($ctx, function () use ($ctx): void {
+            $r = $this->open($ctx);
+            $record = $this->manager->find($r, $ctx->arg(1));
+            $field = $r->fields($record)[$ctx->arg(2)] ?? throw new ShopException(bt('common.expired_button'));
+            $server = Server::query()->whereKey($ctx->arg(3))->first() ?? throw new ShopException(bt('common.expired_button'));
+            $links = (array) $this->manager->values($r, $record)['servers'];
+            $at = array_search($server->id, array_map('intval', array_column($links, 'id')), true);
+            if ($field->type !== 'servers' || $at === false) {
+                throw new ShopException(bt('common.expired_button'));
+            }
+            $rows = $server->inbounds()->whereNull('missing_at')->orderBy('sort')->orderBy('id')->limit(60)->get();
+            $chosen = array_map('strval', (array) ($links[$at]['inbounds'] ?? []));
+            if (($tapped = $rows->firstWhere('id', $ctx->arg(4))) !== null) {
+                $chosen = in_array($tapped->remote_id, $chosen, true) ? array_diff($chosen, [$tapped->remote_id]) : [...$chosen, $tapped->remote_id];
+                $types = array_column((array) ($server->structure['inbounds'] ?? []), 'id', 'id');
+                $links[$at]['inbounds'] = array_values(array_map(fn (string $id): int|string => $types[$id] ?? $id, $chosen));
+                $this->manager->save($r, (int) $record->getKey(), [$field->name => $links], [$field->name]);
+            }
+            $base = $r::key().':'.$record->getKey().':'.$ctx->arg(2);
+            $buttons = $rows->map(fn (Inbound $i): array => Btn::cb((in_array($i->remote_id, $chosen, true) ? '✅ ' : '▫️ ').Str::limit($i->name, 36).($i->sells() ? '' : ' (خاموش)'), "a.ri:{$base}:{$server->id}:{$i->id}"));
+            $ctx->show(Screen::make(bt('admin.pick_inbounds', ['name' => $r->title($record), 'server' => $server->name]))->grid($buttons, 1)->back("a.rf:{$base}"));
+        });
     }
 
     private function toggleServer(Ctx $ctx, Resource $r, Model $record, Field $field): void

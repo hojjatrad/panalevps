@@ -82,6 +82,11 @@ final class TelegramSimulator implements Transport
             'getFile' => $this->file((string) $p['file_id']),
             'createForumTopic' => ['message_thread_id' => ++$this->nextTopic, 'name' => $p['name']],
             'getWebhookInfo' => ['url' => 'https://shop.test/bot', 'pending_update_count' => 0],
+            'setChatMenuButton' => match ($p['menu_button']['type'] ?? '') {
+                'commands', 'default' => true,
+                'web_app' => str_starts_with((string) ($p['menu_button']['web_app']['url'] ?? ''), 'https://') && ($p['menu_button']['text'] ?? '') !== '' ? true : throw new RuntimeException('BUTTON_URL_INVALID'),
+                default => throw new RuntimeException('menu button type is invalid'),
+            },
             'setWebhook', 'deleteWebhook', 'setMyCommands', 'sendChatAction', 'pinChatMessage', 'refundStarPayment', 'setMessageReaction' => true,
             default => throw new RuntimeException('method not found: '.$method, 404),
         };

@@ -34,7 +34,7 @@ final class ServiceManager
     /** خطاهایی که مطمئنیم کاربری ساخته نشده و می‌شود سراغ سرور بعدی رفت. */
     private const FAILOVER = ['refused', 'dns', 'tls', 'auth', 'network', 'driver', 'capacity', 'missing', 'hostkey', 'not_found', 'server'];
 
-    public function __construct(private readonly PanelRegistry $panels, private readonly ServerPicker $picker, private readonly CredentialService $credentials, private readonly Hooks $hooks) {}
+    public function __construct(private readonly PanelRegistry $panels, private readonly ServerPicker $picker, private readonly CredentialService $credentials, private readonly Hooks $hooks, private readonly InboundService $inbounds) {}
 
     public function driver(Service|Server $target): Driver
     {
@@ -441,9 +441,9 @@ final class ServiceManager
     /** @return list<int|string> */
     private function inboundsFor(?Product $product, Server $server): array
     {
-        $pivot = $product?->servers()->where('servers.id', $server->id)->first()?->pivot;
+        $pivot = $product?->servers()->where('servers.id', $server->id)->first()?->getRelationValue('pivot');
 
-        return array_values((array) (json_decode((string) $pivot?->getAttribute('inbounds'), true) ?: []));
+        return $this->inbounds->usable($server, InboundService::chosen($pivot)) ?? throw new PanelException('capacity', 'همه اینباندهای این محصول روی سرور «'.$server->name.'» خاموش‌اند.', 'در بخش «اینباندها» یکی را روشن کنید.');
     }
 
     /** @param array<string,mixed> $keep */

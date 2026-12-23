@@ -21,6 +21,9 @@ abstract class XuiDriver extends Driver
     /** کاربر خاموشی که فقط برای خالی نشدن Inbound نگه داشته می‌شود و در هیچ فهرستی نمی‌آید. */
     private const PLACEHOLDER = 'pv-empty-';
 
+    /** پروتکل‌هایی که چند کاربر جدا دارند؛ روی بقیه (http، tunnel و …) نمی‌شود سرویس فروخت. */
+    private const MULTI_USER = ['vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria', 'hysteria2', 'tuic'];
+
     /** پیشوند مسیرهای Inbound، مثل panel/api/inbounds */
     abstract protected function inboundsPath(): string;
 
@@ -58,6 +61,47 @@ abstract class XuiDriver extends Driver
         }
 
         return ['inbounds' => $inbounds, 'label' => 'Inbound'];
+    }
+
+    public static function inboundPresets(): array
+    {
+        return ['vless_reality' => 'VLESS + Reality (بدون دامنه، پیشنهادی)', 'vless_ws' => 'VLESS + WebSocket (برای CDN)', 'vmess_ws' => 'VMess + WebSocket (برای CDN)', 'trojan_tls' => 'Trojan + TLS (با گواهی دامنه)', 'shadowsocks' => 'Shadowsocks 2022'];
+    }
+
+    public function createInbound(array $input): string
+    {
+        $used = array_map(fn (array $i): int => (int) ($i['port'] ?? 0), $this->inbounds());
+        $port = (int) ($input['port'] ?? 0);
+        if ($port > 0 && in_array($port, $used, true)) {
+            throw new PanelException('conflict', "پورت {$port} روی این پنل قبلاً استفاده شده است.", 'پورت دیگری بنویسید یا خالی بگذارید تا خودکار انتخاب شود.');
+        }
+        while ($port < 1 || in_array($port, $used, true)) {
+            $port = random_int(20000, 60000);
+        }
+        $body = InboundTemplate::make((string) ($input['preset'] ?? 'vless_reality'), $input);
+        $created = $this->api('POST', $this->inboundsPath().'/add', ['up' => 0, 'down' => 0, 'total' => 0, 'enable' => true, 'expiryTime' => 0, 'listen' => '', 'remark' => trim((string) ($input['name'] ?? '')) ?: 'inbound-'.$port, 'port' => $port, ...array_map(fn (mixed $v): mixed => is_array($v) ? json_encode($v, JSON_UNESCAPED_SLASHES) : $v, $body)]);
+        $id = is_array($created) ? (int) ($created['id'] ?? $created['Id'] ?? 0) : 0;
+
+        return (string) ($id ?: collect($this->inbounds())->firstWhere('port', $port)['id'] ?? throw new PanelException('rejected', 'پنل اینباند را نساخت.'));
+    }
+
+    public function switchInbound(string $id, bool $on): void
+    {
+        try {
+            $this->api('POST', $this->inboundsPath().'/setEnable/'.$id, ['enable' => $on]);
+        } catch (PanelException $e) {
+            if ($e->kind !== 'not_found') {
+                throw $e;
+            }
+            // نسخه‌هایی که این مسیر را ندارند، همه اینباند را با وضعیت تازه می‌گیرند
+            $inbound = collect($this->inbounds())->first(fn (array $i): bool => (string) $i['id'] === $id) ?? throw PanelException::notFound('Inbound');
+            $this->api('POST', $this->inboundsPath().'/update/'.$id, [...array_diff_key($inbound, ['clientStats' => 1]), 'enable' => $on]);
+        }
+    }
+
+    public function deleteInbound(string $id): void
+    {
+        $this->api('POST', $this->inboundsPath().'/del/'.$id);
     }
 
     public function stats(): array
@@ -269,7 +313,8 @@ abstract class XuiDriver extends Driver
     {
         $wanted = (int) ($spec->inbounds[0] ?? 0);
         foreach ($this->inbounds() as $inbound) {
-            if ($wanted === 0 || (int) $inbound['id'] === $wanted) {
+            // بدون انتخاب مدیر، اولین اینباند روشنی برداشته می‌شود که اصلاً کاربر می‌پذیرد
+            if ($wanted === 0 ? ($inbound['enable'] ?? true) && in_array($inbound['protocol'] ?? '', self::MULTI_USER, true) : (int) $inbound['id'] === $wanted) {
                 return $inbound;
             }
         }

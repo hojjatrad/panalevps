@@ -47,7 +47,7 @@ final class Routes
             ])
             ->states(AdminHandler::class, ['admin_reject' => 'rejectTyped', 'admin_user' => 'userTyped', 'admin_ticket' => 'ticketReplyTyped', 'admin_broadcast' => 'broadcastTyped'])
             ->callbacks(AdminResourceHandler::class, [
-                'a.m' => 'menu', 'a.r' => 'list', 'a.rq' => 'askSearch', 'a.rv' => 'view', 'a.rt' => 'toggle', 'a.rc' => 'duplicate', 'a.rd' => 'askDelete', 'a.rx' => 'delete', 'a.re' => 'fields', 'a.rf' => 'editField', 'a.rs' => 'pickOption', 'a.rn' => 'create', 'a.ra' => 'action',
+                'a.m' => 'menu', 'a.r' => 'list', 'a.rq' => 'askSearch', 'a.rv' => 'view', 'a.rt' => 'toggle', 'a.rc' => 'duplicate', 'a.rd' => 'askDelete', 'a.rx' => 'delete', 'a.re' => 'fields', 'a.rf' => 'editField', 'a.rs' => 'pickOption', 'a.ri' => 'inbounds', 'a.rn' => 'create', 'a.ra' => 'action',
                 'a.fo' => 'formOption', 'a.fs' => 'formSkip', 'a.fy' => 'formSubmit',
             ])
             ->states(AdminResourceHandler::class, ['admin_list' => 'searchTyped', 'admin_field' => 'fieldTyped', 'admin_form' => 'formTyped']);

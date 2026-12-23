@@ -25,7 +25,7 @@ final class FakePanel extends Driver
 
     public static function reset(): void
     {
-        self::$users = self::$failCreate = self::$loseResponse = [];
+        self::$users = self::$failCreate = self::$loseResponse = self::$inbounds = [];
         self::$creates = 0;
     }
 
@@ -40,6 +40,14 @@ final class FakePanel extends Driver
     }
 
     public function authenticate(): void {}
+
+    /** @var list<array<string,mixed>> اینباندهایی که پنل گزارش می‌کند */
+    public static array $inbounds = [];
+
+    public function structure(): array
+    {
+        return ['inbounds' => self::$inbounds, 'label' => 'Inbound'];
+    }
 
     public function capabilities(): array
     {

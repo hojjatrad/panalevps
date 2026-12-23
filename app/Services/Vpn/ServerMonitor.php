@@ -10,6 +10,7 @@ use App\Models\Server;
 use App\Vpn\Detect\SmartConnector;
 use App\Vpn\PanelException;
 use App\Vpn\PanelRegistry;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -19,7 +20,10 @@ final class ServerMonitor
     /** یک خطای گذرای شبکه نباید سرور را قطع اعلام کند. */
     private const FAILURES_BEFORE_DOWN = 2;
 
-    public function __construct(private readonly PanelRegistry $panels, private readonly SmartConnector $connector, private readonly Hooks $hooks) {}
+    /** فاصله خواندن دوباره اینباندها، ثانیه */
+    private const STRUCTURE_EVERY = 3600;
+
+    public function __construct(private readonly PanelRegistry $panels, private readonly SmartConnector $connector, private readonly Hooks $hooks, private readonly InboundService $inbounds) {}
 
     public function check(Server $server): void
     {
@@ -32,6 +36,8 @@ final class ServerMonitor
             $server->forceFill(['status' => 'up', 'failures' => 0, 'last_error' => null, 'checked_at' => now(), 'ping_ms' => $server->driver === 'manual' ? null : (int) round((microtime(true) - $started) * 1000), 'driver_version' => $version ?? $server->driver_version])->saveQuietly();
             if ($upgraded) {
                 $this->redetect($server);
+            } elseif ($server->driver !== 'manual' && Cache::add('inbounds:'.$server->id, 1, self::STRUCTURE_EVERY)) {
+                $this->inbounds->refresh($server); // اینباندی که مدیر روی پنل ساخته یا خاموش کرده، ساعتی یک بار خودش می‌آید
             }
         } catch (Throwable $e) {
             $failures = $server->failures + 1;
@@ -62,5 +68,6 @@ final class ServerMonitor
             throw new ShopException(trim($result['message'].' '.($result['hint'] ?? '')));
         }
         $server->forceFill(['capabilities' => $result['capabilities'], 'structure' => $result['structure'], 'driver_version' => $result['version'] ?? $server->driver_version, 'status' => 'up', 'failures' => 0, 'last_error' => null, 'checked_at' => now()])->save();
+        $this->inbounds->sync($server);
     }
 }

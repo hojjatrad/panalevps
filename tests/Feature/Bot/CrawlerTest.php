@@ -13,6 +13,7 @@ use App\Models\GiftCard;
 use App\Models\Product;
 use App\Models\RequiredChannel;
 use App\Models\Reseller;
+use App\Models\Server;
 use App\Models\Service;
 use App\Models\StockItem;
 use App\Models\TrackingLink;
@@ -20,11 +21,13 @@ use App\Panel\ResourceRegistry;
 use App\Services\Orders\OrderService;
 use App\Services\Resellers\ResellerService;
 use App\Services\Support\TicketService;
+use App\Services\Vpn\InboundService;
 use App\Services\WalletService;
 use App\Telegram\BotRouter;
 use Illuminate\Support\Facades\Http;
 use Tests\BotTestCase;
 use Tests\Support\Chatter;
+use Tests\Support\FakePanel;
 
 /**
  * خزنده: هر دکمه‌ای را که دیده می‌شود می‌زند و دکمه‌های صفحه بعد را هم به صف اضافه می‌کند.
@@ -58,6 +61,8 @@ final class CrawlerTest extends BotTestCase
         Campaign::query()->create(['type' => 'join_reward', 'name' => 'عضویت', 'budget' => 1000, 'config' => ['chat_id' => '@ourchannel', 'amount' => 300]]);
         Campaign::query()->create(['type' => 'lottery', 'name' => 'قرعه‌کشی', 'config' => ['min_order' => 1000, 'winners' => 1, 'amount' => 300]]);
 
+        FakePanel::$inbounds = [['id' => 1, 'name' => 'Reality <b>', 'protocol' => 'vless', 'port' => 443], ['id' => 2, 'name' => 'WS & CDN', 'protocol' => 'vmess', 'port' => 80]];
+        Server::query()->get()->each(fn (Server $s): int => app(InboundService::class)->refresh($s));
         $sara = $this->chatter('سارا <b>&')->start();
         app(WalletService::class)->apply($sara->user(), TxType::Deposit, 5000000, 'شارژ');
         $orders = app(OrderService::class);
@@ -131,7 +136,7 @@ final class CrawlerTest extends BotTestCase
         $admin = array_filter(app(BotRouter::class)->verbs(), fn (string $v): bool => str_starts_with($v, 'a.'));
         $missing = array_diff($admin, array_keys($visited));
         // این فعل‌ها فقط بعد از یک مرحله متنی یا از پیام اعلان دیده می‌شوند و تست جدا دارند
-        $this->assertEmpty(array_diff($missing, ['a.pv', 'a.pa', 'a.pr', 'a.prc', 'a.prx', 'a.bs', 'a.bt', 'a.bg', 'a.sv', 'a.qa', 'a.qr', 'a.tq', 'a.fo', 'a.fs', 'a.fy', 'a.ov', 'a.uv']), 'نرسید: '.implode(' ', $missing));
+        $this->assertEmpty(array_diff($missing, ['a.pv', 'a.pa', 'a.pr', 'a.prc', 'a.prx', 'a.bs', 'a.bt', 'a.bg', 'a.sv', 'a.qa', 'a.qr', 'a.tq', 'a.fo', 'a.fs', 'a.fy', 'a.ov', 'a.uv', 'a.ri']), 'نرسید: '.implode(' ', $missing));
         $this->assertGreaterThan(20, count(array_filter(app(ResourceRegistry::class)->all(), fn (string $r): bool => $r::inBot())));
     }
 }

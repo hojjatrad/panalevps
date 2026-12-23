@@ -18,7 +18,7 @@ final class Navigation
         ['group' => 'مشتریان', 'items' => ['users', 'services', 'app-accounts', ['tickets', 'تیکت‌ها', 'chats-circle', 'rose', 'tickets.view']]],
         ['group' => 'فروش', 'items' => ['orders', 'payments', 'transactions']],
         ['group' => 'محصولات', 'items' => ['products', 'categories', 'brands', ['prices', 'قیمت هر ربات', 'percent', 'orange', 'discounts.view'], 'product-prices', 'stock', 'coupons', 'gift-cards']],
-        ['group' => 'سرور و پرداخت', 'items' => ['servers', 'locations', 'payment-methods', 'bank-cards', 'crypto-wallets']],
+        ['group' => 'سرور و پرداخت', 'items' => ['servers', 'inbounds', 'locations', 'payment-methods', 'bank-cards', 'crypto-wallets']],
         ['group' => 'نمایندگی', 'items' => ['resellers', 'reseller-tiers', 'reseller-requests', 'reseller-invoices']],
         ['group' => 'بازاریابی', 'items' => ['broadcasts', 'campaigns', 'tracking-links']],
         ['group' => 'محتوای ربات', 'items' => [['menu', 'منوساز', 'squares-four', 'sky', 'content.view'], 'buttons', ['texts', 'متن‌های ربات', 'text-aa', 'sky', 'content.view'], 'channels', 'tutorials', 'faqs', 'notices', 'departments', 'canned-replies']],

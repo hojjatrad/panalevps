@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Panel;
 use App\Core\Support\Fa;
 use App\Core\Support\Jalali;
 use App\Exceptions\ShopException;
+use App\Models\Inbound;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\Server;
@@ -14,7 +15,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Panel\Field;
 use App\Panel\ResourceManager;
-use App\Services\Vpn\ServerMonitor;
+use App\Services\Vpn\InboundService;
 use App\Services\Vpn\ServiceManager;
 use App\Vpn\Data\PanelUser;
 use App\Vpn\Detect\SmartConnector;
@@ -51,7 +52,7 @@ final class ServerController extends Controller
         return response()->json($this->connector->connect($this->input($request)));
     }
 
-    public function store(Request $request, ServerMonitor $monitor): RedirectResponse
+    public function store(Request $request, InboundService $inbounds): RedirectResponse
     {
         $this->needWhole('servers.edit');
         $data = $request->validate(['name' => ['required', 'string', 'max:80'], 'location_id' => ['nullable', 'integer', 'exists:locations,id'], 'new_location' => ['nullable', 'string', 'max:60'], 'country' => ['nullable', 'string', 'size:2'], 'capacity' => ['nullable', 'integer', 'min:1'], 'options' => ['array'], 'selftest' => ['boolean']], [], ['name' => 'نام سرور', 'capacity' => 'ظرفیت', 'new_location' => 'لوکیشن تازه']);
@@ -74,6 +75,7 @@ final class ServerController extends Controller
         ]);
         $server->capabilities ??= $this->registry->for($server)->capabilities();
         $server->save();
+        $inbounds->sync($server);
         $flash = ['message' => 'سرور «'.$server->name.'» وصل شد.'];
         if (($data['selftest'] ?? false) && ! $manual) {
             $flash = ['result' => ['message' => 'سرور وصل شد. نتیجه تست با کاربر آزمایشی:', 'steps' => $this->connector->selfTest($server)]];
@@ -103,7 +105,7 @@ final class ServerController extends Controller
             'schema' => $manager->schema($resource), 'row' => $manager->row($resource, $server),
             'server' => [
                 'id' => $server->id, 'name' => $server->name, 'driver' => $this->registry->options()[$server->driver] ?? $server->driver, 'version' => $server->driver_version, 'url' => $server->base_url, 'location' => $server->location?->label(), 'status' => $server->status, 'ping' => $server->ping_ms, 'error' => $server->last_error, 'checked' => Fa::ago($server->checked_at), 'capacity' => $server->capacity, 'active' => $server->is_active, 'sales' => $server->accepts_sales, 'insecure' => (bool) $server->option('insecure_tls'),
-                'inbounds' => array_values((array) ($server->structure['inbounds'] ?? [])), 'label' => $server->structure['label'] ?? 'Inbound', 'nodes' => array_values((array) ($server->structure['nodes'] ?? [])),
+                'inbounds' => $server->inbounds()->orderBy('sort')->orderBy('id')->get()->map(fn (Inbound $i): array => ['id' => $i->id, 'name' => $i->name, 'protocol' => $i->protocol, 'port' => $i->port, 'sells' => $i->sells()])->all(), 'label' => $server->structure['label'] ?? 'Inbound', 'nodes' => array_values((array) ($server->structure['nodes'] ?? [])),
                 'capabilities' => $server->capabilities ?? [], 'labels' => Driver::CAPABILITIES, 'cost' => Fa::money($server->monthly_cost),
             ],
             'counts' => ['live' => $server->services()->whereIn('status', ['active', 'on_hold'])->count(), 'all' => $server->services()->count(), 'used' => Fa::bytes((int) $server->services()->sum('used_bytes'))],

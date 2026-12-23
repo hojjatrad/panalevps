@@ -91,6 +91,35 @@ abstract class Driver
         return ['inbounds' => []];
     }
 
+    /**
+     * الگوهای آماده ساخت Inbound از راه API پنل؛ خالی یعنی این پنل چنین چیزی ندارد.
+     *
+     * @return array<string,string>
+     */
+    public static function inboundPresets(): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  array<string,mixed>  $input  preset، name، port، sni، path، host، cert و key
+     * @return string شناسه روی پنل
+     */
+    public function createInbound(array $input): string
+    {
+        throw PanelException::unsupported('ساخت Inbound');
+    }
+
+    public function switchInbound(string $id, bool $on): void
+    {
+        throw PanelException::unsupported('روشن و خاموش کردن Inbound');
+    }
+
+    public function deleteInbound(string $id): void
+    {
+        throw PanelException::unsupported('حذف Inbound');
+    }
+
     /** @return array{version?:?string,users?:?int,online?:?int} */
     public function stats(): array
     {
