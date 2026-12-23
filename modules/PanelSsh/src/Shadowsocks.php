@@ -78,7 +78,7 @@ final class Shadowsocks extends SshDriver
     {
         [$config, $server] = $this->config();
         $from = $enabled ? $config['_disabled_users'] ?? [] : $server['users'] ?? [];
-        $user = collect($from)->firstWhere('name', $id);
+        $user = array_values(array_filter($from, fn (array $u): bool => $u['name'] === $id))[0] ?? null;
         if ($user === null) {
             return;
         }

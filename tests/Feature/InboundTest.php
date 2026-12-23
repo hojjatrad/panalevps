@@ -194,6 +194,32 @@ final class InboundTest extends TestCase
         $this->assertCount(1, $sent);
     }
 
+    public function test_old_xray_is_not_broken_by_a_reality_inbound(): void
+    {
+        $server = $this->xui();
+        $version = '1.4.2';
+        $added = 0;
+        Http::fake(function (Request $request) use (&$version, &$added) {
+            if (str_ends_with($request->url(), '/server/status')) {
+                return Http::response(['success' => true, 'obj' => ['xray' => ['version' => $version]]]);
+            }
+            $added += str_ends_with($request->url(), '/add') ? 1 : 0;
+
+            return Http::response(['success' => true, 'obj' => str_ends_with($request->url(), '/add') ? ['id' => 1] : [['id' => 1, 'remark' => 'x', 'protocol' => 'vless', 'port' => 1, 'enable' => true, 'settings' => '{}']]]);
+        });
+        $create = fn (string $preset): Inbound => app(InboundService::class)->create($server, ['preset' => $preset, 'name' => 'x']);
+        try {
+            $create('vless_reality');
+            $this->fail('Xray قدیمی Reality را نمی‌شناسد و با آن بالا نمی‌آید');
+        } catch (PanelException $e) {
+            $this->assertSame(['unsupported', 0], [$e->kind, $added]);
+        }
+        $create('vmess_ws');
+        $version = '26.3.1';
+        $create('vless_reality');
+        $this->assertSame(2, $added);
+    }
+
     public function test_xui_inbound_with_users_is_not_deleted(): void
     {
         $server = $this->xui();

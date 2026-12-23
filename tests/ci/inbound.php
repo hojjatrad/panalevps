@@ -7,6 +7,7 @@ declare(strict_types=1);
 use App\Models\Server;
 use App\Services\Vpn\InboundService;
 use App\Vpn\Detect\SmartConnector;
+use App\Vpn\PanelException;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 
@@ -26,7 +27,19 @@ if (! $found['ok']) {
 echo "✔ تشخیص: {$found['driver']} {$found['version']}\n";
 $server = Server::query()->create(['name' => 'ci', 'driver' => $found['driver'], 'base_url' => $found['url'], 'credentials' => ['username' => $argv[2], 'password' => $argv[3]], 'capabilities' => $found['capabilities'], 'structure' => $found['structure']]);
 $inbounds = app(InboundService::class);
+// روی X-UI اصلی با Xray قدیمی، Reality باید رد شود؛ وگرنه Xray دیگر بالا نمی‌آید
+$old = preg_match('/^Xray 1\.[0-7]\./', (string) $found['version']) === 1;
 foreach (['vless_reality', 'vmess_ws'] as $preset) {
-    $made = $inbounds->create($server, ['preset' => $preset, 'name' => 'ci-'.$preset]);
-    echo "✔ اینباند {$preset} ساخته شد: شناسه {$made->remote_id} پورت {$made->port}\n";
+    try {
+        $made = $inbounds->create($server, ['preset' => $preset, 'name' => 'ci-'.$preset]);
+        echo ($old && $preset === 'vless_reality' ? '✘' : '✔')." اینباند {$preset} ساخته شد: شناسه {$made->remote_id} پورت {$made->port}\n";
+        if ($old && $preset === 'vless_reality') {
+            exit(1);
+        }
+    } catch (PanelException $e) {
+        echo ($old && $e->kind === 'unsupported' ? '✔' : '✘')." {$preset} رد شد: {$e->getMessage()}\n";
+        if (! $old || $e->kind !== 'unsupported') {
+            exit(1);
+        }
+    }
 }

@@ -68,8 +68,22 @@ abstract class XuiDriver extends Driver
         return ['vless_reality' => 'VLESS + Reality (بدون دامنه، پیشنهادی)', 'vless_ws' => 'VLESS + WebSocket (برای CDN)', 'vmess_ws' => 'VMess + WebSocket (برای CDN)', 'trojan_tls' => 'Trojan + TLS (با گواهی دامنه)', 'shadowsocks' => 'Shadowsocks 2022'];
     }
 
+    /** کمترین نسخه Xray برای هر الگو؛ با نسخه قدیمی‌تر، Xray اصلاً بالا نمی‌آید و همه کاربران آن سرور قطع می‌شوند. */
+    private const NEEDS_XRAY = ['vless_reality' => '1.8.0', 'shadowsocks' => '1.6.0'];
+
+    private function assertXray(string $preset): void
+    {
+        $needed = self::NEEDS_XRAY[$preset] ?? null;
+        $status = $needed !== null ? (array) ($this->quietApi('GET', $this->statusPath()) ?? $this->quietApi('POST', $this->statusPath())) : [];
+        $installed = ltrim((string) ($status['xray']['version'] ?? ''), 'v');
+        if ($needed !== null && preg_match('/^\d+\.\d+/', $installed) === 1 && version_compare($installed, $needed, '<')) {
+            throw new PanelException('unsupported', "Xray این پنل نسخه {$installed} است و این الگو به نسخه {$needed} یا بالاتر نیاز دارد.", 'اول Xray را در خود پنل به‌روز کنید یا الگوی WebSocket را انتخاب کنید.');
+        }
+    }
+
     public function createInbound(array $input): string
     {
+        $this->assertXray((string) ($input['preset'] ?? 'vless_reality'));
         $used = array_map(fn (array $i): int => (int) ($i['port'] ?? 0), $this->inbounds());
         $port = (int) ($input['port'] ?? 0);
         if ($port > 0 && in_array($port, $used, true)) {
