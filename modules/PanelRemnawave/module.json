@@ -1,0 +1,1 @@
+{"id":"panel-remnawave","name":"Remnawave","version":"1.0.0","type":"panel","description":"پنل Remnawave نسخه ۲ و ۳","core":">=1.0.0","namespace":"Modules\\PanelRemnawave\\","panels":["Modules\\PanelRemnawave\\Remnawave"],"icon":"hard-drives","color":"cyan"}

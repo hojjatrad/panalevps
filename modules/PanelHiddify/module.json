@@ -1,0 +1,1 @@
+{"id":"panel-hiddify","name":"Hiddify","version":"1.0.0","type":"panel","description":"Hiddify Manager با API نسخه ۲","core":">=1.0.0","namespace":"Modules\\PanelHiddify\\","panels":["Modules\\PanelHiddify\\Hiddify"],"icon":"hard-drives","color":"indigo"}

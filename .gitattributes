@@ -1,0 +1,16 @@
+* text=auto eol=lf
+
+*.blade.php diff=html
+*.css diff=css
+*.html diff=html
+*.md diff=markdown
+*.php diff=php
+
+/.github export-ignore
+CHANGELOG.md export-ignore
+.styleci.yml export-ignore
+
+# خروجی ساخته‌شده؛ نگه داشته می‌شود تا روی هاست بدون Node هم پنل باز شود
+public/assets/** linguist-generated=true -diff
+*.sh text eol=lf
+scripts/panalevps text eol=lf

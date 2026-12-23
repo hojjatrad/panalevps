@@ -1,0 +1,1 @@
+{"id":"panel-wireguard","name":"WireGuard (wg-easy)","version":"1.0.0","type":"panel","description":"wg-easy نسخه ۱۴ و ۱۵. حجم توسط ربات شمرده و کنترل می‌شود.","core":">=1.0.0","namespace":"Modules\\PanelWireguard\\","panels":["Modules\\PanelWireguard\\WgEasy"],"icon":"hard-drives","color":"rose"}

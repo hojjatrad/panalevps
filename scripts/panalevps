@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# مدیریت پنل فروش از ترمینال سرور. بدون آرگومان منو باز می‌شود.
+set -Eeuo pipefail
+CONF=/etc/panalevps/panel.conf
+[[ $EUID -eq 0 ]] || { echo 'با کاربر root اجرا کنید: sudo panalevps' >&2; exit 1; }
+[[ -f "$CONF" ]] || { echo 'تنظیمات نصب پیدا نشد: '"$CONF" >&2; exit 1; }
+. "$CONF"
+PHP="/usr/bin/php$PHP_VERSION"
+SITE=/etc/nginx/sites-available/panalevps.conf
+URL="https://$DOMAIN$([[ "$PORT" == 443 ]] || echo ":$PORT")"
+
+green() { printf '\033[32m%s\033[0m\n' "$*"; }
+red() { printf '\033[31m%s\033[0m\n' "$*"; }
+artisan() { (cd "$APP" && runuser -u "$USER_NAME" -- env HOME="$APP" "$PHP" artisan "$@"); }
+save() { sed -i "s#^$1=.*#$1=$2#" "$CONF"; }
+confirm() { local answer; read -rp "$1 (بنویسید بله): " answer < /dev/tty; [[ "$answer" == بله || "$answer" == yes ]]; }
+workers() { supervisorctl "$1" 'panalevps-telegram:*' 'panalevps-jobs:*' > /dev/null; }
+
+usage() {
+    cat <<TXT
+کاربرد: panalevps <دستور>
+
+  status              وضعیت سرویس‌ها و بررسی سلامت
+  restart             راه‌اندازی دوباره PHP، صف و Nginx
+  logs [app|worker|nginx|php]   دیدن لاگ زنده
+  update [--beta]     به‌روزرسانی به آخرین نسخه (با بکاپ خودکار)
+  backup [پوشه]       گرفتن بکاپ کامل
+  restore <فایل>      برگرداندن بکاپ (از هاست یا سرور دیگر هم می‌شود)
+  admin <نام کاربری>  ساخت مدیر کل یا رمز تازه برای او
+  domain <دامنه>      عوض کردن دامنه، SSL و وب‌هوک ربات‌ها
+  ssl                 گرفتن یا تمدید گواهی SSL
+  uninstall           حذف کامل پنل از سرور
+TXT
+}
+
+status() {
+    green "پنل: $URL"
+    for service in nginx "php$PHP_VERSION-fpm" mariadb redis-server supervisor cron; do
+        printf '  %-16s %s\n' "$service" "$(systemctl is-active "$service" 2> /dev/null || true)"
+    done
+    supervisorctl status | grep panalevps | awk '{printf "  %-34s %s\n", $1, $2}' || true
+    echo
+    artisan panel:doctor || true
+}
+
+restart() {
+    artisan queue:restart > /dev/null
+    systemctl restart "php$PHP_VERSION-fpm"
+    supervisorctl reread > /dev/null; supervisorctl update > /dev/null; workers restart || true
+    nginx -t -q && systemctl reload nginx
+    green '✔ همه سرویس‌ها دوباره راه افتادند.'
+}
+
+logs() {
+    case "${1:-app}" in
+        app) tail -n 100 -F "$APP"/storage/logs/laravel-"$(date -u +%F)".log "$APP"/storage/logs/laravel.log 2> /dev/null ;;
+        worker) tail -n 100 -F /var/log/panalevps-worker.log ;;
+        nginx) tail -n 100 -F /var/log/nginx/panalevps.error.log /var/log/nginx/panalevps.access.log ;;
+        php) journalctl -u "php$PHP_VERSION-fpm" -n 100 -f ;;
+        *) usage; exit 1 ;;
+    esac
+}
+
+update() {
+    artisan panel:update "$@"
+    install -m 755 "$APP/scripts/panalevps" /usr/local/bin/panalevps
+    restart
+}
+
+backup() {
+    local target="${1:-/root}" file
+    file="$(artisan panel:backup --path | tail -1)"
+    [[ -f "$file" ]] || { red 'بکاپ ساخته نشد.'; exit 1; }
+    install -m 600 "$file" "$target/"
+    green "✔ بکاپ: $target/$(basename "$file")"
+}
+
+restore() {
+    [[ -f "${1:-}" ]] || { red 'مسیر فایل بکاپ را بنویسید.'; exit 1; }
+    confirm 'همه داده‌های فعلی با این بکاپ جایگزین می‌شود. ادامه؟' || exit 0
+    local copy="$APP/storage/app/tmp/restore-$$.zip"
+    install -m 600 -o "$USER_NAME" -g "$USER_NAME" "$1" "$copy"
+    artisan panel:restore "$copy" || { rm -f "$copy"; exit 1; }
+    rm -f "$copy"
+    restart
+}
+
+certificate() {
+    certbot certonly --webroot -w "$APP/public" -d "$DOMAIN" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --keep-until-expiring --deploy-hook 'systemctl reload nginx'
+    local cert="/etc/letsencrypt/live/$DOMAIN/fullchain.pem" key="/etc/letsencrypt/live/$DOMAIN/privkey.pem"
+    sed -i "s#ssl_certificate .*#ssl_certificate $cert;#; s#ssl_certificate_key .*#ssl_certificate_key $key;#" "$SITE"
+    save CERT "$cert"; save KEY "$key"
+    nginx -t -q && systemctl reload nginx
+    artisan panel:webhooks || true
+    green '✔ SSL فعال است و خودکار تمدید می‌شود.'
+}
+
+domain() {
+    local new="${1:-}"
+    new="${new#http*://}"; new="${new%%/*}"; new="${new,,}"
+    [[ "$new" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || { red 'دامنه درست نیست.'; exit 1; }
+    sed -i "s#server_name .*;#server_name $new;#" "$SITE"
+    nginx -t -q && systemctl reload nginx
+    save DOMAIN "$new"; DOMAIN="$new"
+    artisan panel:domain "https://$new$([[ "$PORT" == 443 ]] || echo ":$PORT")"
+    certificate
+    restart
+    green "✔ دامنه عوض شد. لینک‌های اشتراک قبلی تا وقتی دامنه قدیمی به همین سرور اشاره کند کار می‌کنند."
+}
+
+uninstall() {
+    confirm 'پنل، دیتابیس و همه داده‌ها برای همیشه حذف می‌شوند. ادامه؟' || exit 0
+    backup /root || true
+    workers stop || true
+    rm -f /etc/supervisor/conf.d/panalevps.conf /etc/cron.d/panalevps "$SITE" /etc/nginx/sites-enabled/panalevps.conf "/etc/php/$PHP_VERSION/fpm/pool.d/panalevps.conf"
+    supervisorctl reread > /dev/null || true; supervisorctl update > /dev/null || true
+    systemctl reload nginx || true; systemctl restart "php$PHP_VERSION-fpm" || true
+    mysql -e "drop database if exists \`$DB_NAME\`; drop user if exists '$DB_NAME'@'localhost';"
+    rm -rf "$APP" /etc/panalevps /usr/local/bin/panalevps
+    userdel "$USER_NAME" 2> /dev/null || true
+    green '✔ حذف شد. آخرین بکاپ در /root مانده است.'
+}
+
+menu() {
+    local choice answer
+    while true; do
+        printf '\n\033[1;36m— مدیریت پنل فروش —\033[0m  %s\n' "$URL"
+        printf '  1) وضعیت\n  2) راه‌اندازی دوباره\n  3) لاگ برنامه\n  4) به‌روزرسانی\n  5) بکاپ\n  6) رمز تازه مدیر\n  7) عوض کردن دامنه\n  8) SSL\n  0) خروج\n'
+        read -rp 'انتخاب: ' choice < /dev/tty || exit 0
+        case "$choice" in
+            1) status ;; 2) restart ;; 3) logs app ;; 4) update ;; 5) backup ;;
+            6) read -rp 'نام کاربری: ' answer < /dev/tty; artisan panel:admin "$answer" ;;
+            7) read -rp 'دامنه تازه: ' answer < /dev/tty; domain "$answer" ;;
+            8) certificate ;; 0 | '') exit 0 ;; *) red 'گزینه درست نیست.' ;;
+        esac
+    done
+}
+
+command="${1:-menu}"; shift || true
+case "$command" in
+    status | restart | logs | update | backup | restore | domain | uninstall | menu) "$command" "$@" ;;
+    ssl) certificate ;;
+    admin) artisan panel:admin "$@" ;;
+    artisan) artisan "$@" ;;
+    -h | --help | help) usage ;;
+    *) usage; exit 1 ;;
+esac

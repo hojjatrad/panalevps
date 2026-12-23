@@ -1,0 +1,23 @@
+# اگر کل پروژه داخل public_html باز شده باشد، فقط پوشه public از اینترنت دیده می‌شود.
+# بهتر است Document Root دامنه را روی پوشه public بگذارید؛ آن وقت این فایل استفاده نمی‌شود.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # بررسی مالکیت دامنه برای SSL رایگان (AutoSSL) باید مستقیم باز شود
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule ^(?!public/)(.*)$ public/$1 [L]
+</IfModule>
+
+# بدون mod_rewrite هیچ فایلی نباید مستقیم باز شود
+<IfModule !mod_rewrite.c>
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</IfModule>
+
+<FilesMatch "^(\.env.*|\.git.*|artisan|VERSION|composer\.(json|lock)|package(-lock)?\.json|.*\.(sql|sqlite|log|neon|key))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+</FilesMatch>

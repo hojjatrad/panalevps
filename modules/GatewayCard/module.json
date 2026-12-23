@@ -1,0 +1,1 @@
+{"id":"gateway-card","name":"کارت به کارت","version":"1.0.0","type":"gateway","description":"کارت‌های چرخشی، مبلغ یکتا، بررسی رسید و تأیید خودکار با پیامک بانک","core":">=1.0.0","namespace":"Modules\\GatewayCard\\","gateways":["Modules\\GatewayCard\\CardToCard"],"icon":"credit-card","color":"emerald"}

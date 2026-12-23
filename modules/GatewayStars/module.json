@@ -1,0 +1,1 @@
+{"id":"gateway-stars","name":"ستاره تلگرام","version":"1.0.0","type":"gateway","description":"پرداخت با Telegram Stars داخل خود تلگرام","core":">=1.0.0","namespace":"Modules\\GatewayStars\\","gateways":["Modules\\GatewayStars\\Stars"],"icon":"star","color":"yellow"}
