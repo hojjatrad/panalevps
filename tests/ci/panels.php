@@ -93,7 +93,7 @@ if ($can('links')) {
 }
 if ($can('subscription')) {
     [$status, $body] = $http($user?->subscriptionUrl);
-    $check('لینک اشتراک باز می‌شود', $status === 200 && strlen($body) > 20, $user?->subscriptionUrl.' → '.$status.'، '.strlen($body).' بایت');
+    $check('لینک اشتراک باز می‌شود', $status === 200 && (strlen($body) > 20 || getenv('EMPTY_SUB') !== false), $user?->subscriptionUrl.' → '.$status.'، '.strlen($body).' بایت');
 }
 
 $connect = (string) getenv('CONNECT');

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # یک پنل یا سرویس واقعی را بالا می‌آورد و درایور آن را کامل می‌آزماید: panels.sh <نام>
 set -Eeuo pipefail
-trap 'echo "✘ خط $LINENO: $BASH_COMMAND"; docker logs --tail 25 panel 2>&1 | cut -c1-300' ERR
+trap 'echo "✘ خط $LINENO: $BASH_COMMAND"; docker logs --tail 200 panel 2>&1 | grep -v "ProxyCheck\|INFO: \|routers" | tail -12 | cut -c1-300; tail -12 /tmp/xui.log 2>/dev/null' ERR
 cd "$(dirname "$0")/../.."
 name="$1"
 pull() { docker pull -q "$1" > /dev/null; }
 ready() { for _ in $(seq 1 90); do curl -ks -o /dev/null --max-time 3 "$1" && return; sleep 2; done; echo "✘ بالا نیامد: $1"; docker logs --tail 40 panel 2>&1 | cut -c1-300; exit 1; }
 api() { curl -fsS "$@"; }
-driver() { php tests/ci/panels.php "$1" "$2"; }
+driver() { timeout 240 php tests/ci/panels.php "$1" "$2"; }
 
 case "$name" in
 marzban)
@@ -23,17 +23,20 @@ marzneshin)
     docker exec -e MARZBAN_ADMIN_PASSWORD=Secret-Pass-1 panel python3 marzneshin-cli.py admin create --username admin --sudo
     token="$(api -d 'username=admin&password=Secret-Pass-1' http://127.0.0.1:8000/api/admins/token | jq -r .access_token)"
     api -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"name":"main","inbound_ids":[]}' http://127.0.0.1:8000/api/services > /dev/null
-    driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-Pass-1"}' marzneshin
+    # سرویس بدون نود، اینباندی ندارد و اشتراکش خالی است
+    EMPTY_SUB=1 driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-Pass-1"}' marzneshin
     ;;
 pasarguard)
     pull pasarguard/panel:v5.6.0
-    docker run -d --name panel --network host -e UVICORN_HOST=127.0.0.1 -e UVICORN_PORT=8000 -e SUDO_USERNAME=admin -e SUDO_PASSWORD=Secret-Pass-1 -e DEBUG=true -e SQLALCHEMY_DATABASE_URL='sqlite+aiosqlite:////tmp/panel.sqlite3' pasarguard/panel:v5.6.0
+    docker run -d --name panel --network host -e UVICORN_HOST=127.0.0.1 -e UVICORN_PORT=8000 -e SQLALCHEMY_DATABASE_URL='sqlite+aiosqlite:////tmp/panel.sqlite3' pasarguard/panel:v5.6.0
     ready http://127.0.0.1:8000/dashboard/
-    token="$(api -d 'username=admin&password=Secret-Pass-1' http://127.0.0.1:8000/api/admin/token | jq -r .access_token)"
+    key="$(docker exec -e NO_COLOR=1 -e COLUMNS=200 panel python /code/pasarguard-cli.py generate-temp-key | grep -o 'key: .*' | awk '{print $2}')"
+    api -H 'Content-Type: application/json' -d "{\"key\":\"$key\",\"username\":\"admin\",\"password\":\"Secret-PASS-1234\"}" http://127.0.0.1:8000/api/setup/owner > /dev/null
+    token="$(api -d 'username=admin&password=Secret-PASS-1234' http://127.0.0.1:8000/api/admin/token | jq -r .access_token)"
     tags="$(api -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/inbounds | jq -c 'if type == "array" then map(if type == "object" then .tag else . end) else [.. | .tag? // empty] end')"
     echo "اینباندها: $tags"
     api -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "{\"name\":\"main\",\"inbound_tags\":$tags}" http://127.0.0.1:8000/api/group > /dev/null
-    driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-Pass-1"}' pasarguard
+    driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-PASS-1234"}' pasarguard
     ;;
 wg-easy-15)
     pull ghcr.io/wg-easy/wg-easy:15
@@ -62,7 +65,7 @@ remnawave-2 | remnawave-3)
     docker run -d --name remnawave-redis --network remna -v valkey:/var/run/valkey valkey/valkey:9-alpine valkey-server --save '' --appendonly no --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 6379 --protected-mode no > /dev/null
     sleep 8
     curl -fsSL "https://raw.githubusercontent.com/remnawave/backend/$([[ "$name" == *-2 ]] && echo 2.7.4 || echo 3.4.11)/.env.sample" -o /tmp/remna.env || curl -fsSL https://raw.githubusercontent.com/remnawave/backend/main/.env.sample -o /tmp/remna.env
-    sed -i "s/=change_me$/=$(openssl rand -hex 32)/; s/^SUB_PUBLIC_DOMAIN=.*/SUB_PUBLIC_DOMAIN=127.0.0.1:3000\/api\/sub/; s/^IS_TELEGRAM_NOTIFICATIONS_ENABLED=.*/IS_TELEGRAM_NOTIFICATIONS_ENABLED=false/; s/\"//g" /tmp/remna.env
+    sed -i "s/=change_me$/=$(openssl rand -hex 32)/; s/^SUB_PUBLIC_DOMAIN=.*/SUB_PUBLIC_DOMAIN=localhost:8443\/api\/sub/; s/^IS_TELEGRAM_NOTIFICATIONS_ENABLED=.*/IS_TELEGRAM_NOTIFICATIONS_ENABLED=false/; s/\"//g" /tmp/remna.env
     printf 'JWT_AUTH_SECRET=%s\nJWT_API_TOKENS_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> /tmp/remna.env
     grep -q '^REDIS_SOCKET=' /tmp/remna.env || printf 'REDIS_HOST=remnawave-redis\nREDIS_PORT=6379\n' >> /tmp/remna.env
     pull "remnawave/backend:${name#remnawave-}"
@@ -71,6 +74,9 @@ remnawave-2 | remnawave-3)
     for _ in $(seq 1 60); do curl -fs "${head[@]}" http://127.0.0.1:3000/api/auth/status > /dev/null && break; sleep 3; done
     token="$(api "${head[@]}" -d '{"username":"admin","password":"Secret-Password-0123456789"}' http://127.0.0.1:3000/api/auth/register | jq -r .response.accessToken)"
     [[ ${#token} -gt 20 ]] && echo 'مدیر ساخته شد'
+    docker run -d --name proxy --network host caddy:2-alpine caddy reverse-proxy --from localhost:8443 --to 127.0.0.1:3000 --internal-certs > /dev/null
+    ready https://localhost:8443/api/auth/status
+    driver '{"url":"https://localhost:8443","username":"admin","password":"Secret-Password-0123456789"}' remnawave
     driver '{"url":"http://127.0.0.1:3000","username":"admin","password":"Secret-Password-0123456789"}' remnawave
     ;;
 3x-ui)
@@ -86,9 +92,9 @@ remnawave-2 | remnawave-3)
 x-ui)
     # نسخه اصلی X-UI که خیلی از سرورهای قدیمی هنوز دارند
     mkdir -p /tmp/xui && curl -fsSL https://github.com/vaxilu/x-ui/releases/download/0.3.2/x-ui-linux-amd64.tar.gz | tar xz -C /tmp/xui
-    (cd /tmp/xui/x-ui && chmod +x x-ui bin/* && sudo mkdir -p /etc/x-ui && sudo nohup ./x-ui > /tmp/xui.log 2>&1 &)
+    (cd /tmp/xui/x-ui && chmod +x x-ui bin/* && sudo mkdir -p /etc/x-ui && sudo setsid nohup ./x-ui > /tmp/xui.log 2>&1 < /dev/null &)
     ready http://127.0.0.1:54321/
-    php tests/ci/inbound.php http://127.0.0.1:54321 admin admin
+    timeout 100 php tests/ci/inbound.php http://127.0.0.1:54321 admin admin
     driver '{"url":"http://127.0.0.1:54321","username":"admin","password":"admin"}' x-ui
     ;;
 x-ui-new)

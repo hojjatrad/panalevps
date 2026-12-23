@@ -184,9 +184,10 @@ final class SmartConnector
             $paths = [...$paths, ...$class::probes()];
         }
         $paths = array_values(array_unique($paths));
-        $request = function (bool $verify) use ($url, $paths): array {
+        $headers = ['Accept' => 'application/json, text/html;q=0.5'];
+        $request = function (bool $verify) use ($url, $paths, &$headers): array {
             return Http::pool(fn (Pool $pool): array => array_map(
-                fn (string $path) => $pool->as($path)->connectTimeout(5)->timeout(9)->withOptions(['verify' => $verify, 'allow_redirects' => false])->withHeaders(['Accept' => 'application/json, text/html;q=0.5'])->get($url.'/'.ltrim($path, '/')),
+                fn (string $path) => $pool->as($path)->connectTimeout(5)->timeout(9)->withOptions(['verify' => $verify, 'allow_redirects' => false])->withHeaders($headers)->get($url.'/'.ltrim($path, '/')),
                 $paths
             ));
         };
@@ -197,6 +198,13 @@ final class SmartConnector
             $responses = $request(false);
             $errors = array_filter($responses, fn ($r): bool => $r instanceof Throwable);
             $tlsIssue = true;
+        }
+        if ($errors !== [] && count($errors) === count($responses) && preg_match('/cURL error (52|56)/', reset($errors)->getMessage()) === 1) {
+            // Remnawave بدون پروکسی HTTPS اتصال را بی‌جواب می‌بندد؛ وقتی ربات روی همان سرور است، آدرس مستقیم هم باید کار کند
+            $headers += ['X-Forwarded-For' => '127.0.0.1', 'X-Forwarded-Proto' => 'https'];
+            $again = $request(! $tlsIssue);
+            $responses = array_filter($again, fn ($r): bool => $r instanceof Response) !== [] ? $again : $responses;
+            $errors = array_filter($responses, fn ($r): bool => $r instanceof Throwable);
         }
         $error = $errors !== [] ? PanelException::connection(reset($errors)) : null;
 
