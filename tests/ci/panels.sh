@@ -115,13 +115,17 @@ x-ui-new)
 hiddify)
     # خود برنامه پنل بدون HAProxy و هسته؛ برای آزمودن API همین کافی است
     sudo apt-get install -y -qq default-libmysqlclient-dev pkg-config build-essential > /dev/null
+    pull mariadb:11.4; pull redis:7-alpine
     docker run -d --name hdb -p 3309:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=hiddify mariadb:11.4 > /dev/null
     docker run -d --name hredis -p 6399:6379 redis:7-alpine > /dev/null
     git clone -q --depth 1 https://github.com/hiddify/HiddifyPanel /tmp/hp
     python3.13 -m venv /tmp/hv && /tmp/hv/bin/pip install -q /tmp/hp 2>&1 | tail -3
     sudo mkdir -p /opt/hiddify-manager/data/hiddify-panel /opt/hiddify-manager/data/log /opt/hiddify-manager/data/cert /opt/hiddify-manager/data/backup /opt/hiddify-manager/generated && sudo chown -R "$USER" /opt/hiddify-manager
     export HIDDIFY_CFG_PATH=/opt/hiddify-manager/data/hiddify-panel/app.cfg HIDDIFY_CONFIG_PATH=/opt/hiddify-manager
-    printf "SQLALCHEMY_DATABASE_URI='mysql+mysqldb://root:root@127.0.0.1:3309/hiddify?charset=utf8mb4'\nREDIS_URI_MAIN='redis://127.0.0.1:6399/0'\nREDIS_URI_SSH='redis://127.0.0.1:6399/1'\nSECRET_KEY='%s'\n" "$(openssl rand -hex 16)" > "$HIDDIFY_CFG_PATH"
+    curl -fsSL https://raw.githubusercontent.com/hiddify/Hiddify-Manager/main/services/panel/app.cfg -o "$HIDDIFY_CFG_PATH"
+    sed -i '/^SQLALCHEMY_DATABASE_URI\|^REDIS_URI/d' "$HIDDIFY_CFG_PATH"
+    printf "SQLALCHEMY_DATABASE_URI='mysql+mysqldb://root:root@127.0.0.1:3309/hiddify?charset=utf8mb4'\nREDIS_URI_MAIN='redis://127.0.0.1:6399/0'\nREDIS_URI_SSH='redis://127.0.0.1:6399/1'\n" >> "$HIDDIFY_CFG_PATH"
+    grep -q '^STDOUT_LOG_LEVEL' "$HIDDIFY_CFG_PATH" || echo "STDOUT_LOG_LEVEL='WARNING'" >> "$HIDDIFY_CFG_PATH"
     for _ in $(seq 1 60); do docker exec hdb healthcheck.sh --connect --innodb_initialized > /dev/null 2>&1 && break; sleep 2; done
     cd /tmp/hp; /tmp/hv/bin/hiddifypanel init-db 2>&1 | tail -15 | cut -c1-300; cd - > /dev/null
     sql() { docker exec hdb mariadb -uroot -proot hiddify -Nse "$1"; }
