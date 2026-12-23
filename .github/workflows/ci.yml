@@ -84,6 +84,17 @@ jobs:
           for i in $(seq 1 30); do docker exec vps systemctl is-system-running 2>/dev/null | grep -q 'running\|degraded' && break; sleep 1; done
       - run: bash .github/run.sh docker exec vps bash /src/tests/ci/vps.sh
 
+  hosting:
+    name: Shared hosting (Apache, MySQL 8)
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: package, path: dist }
+      - run: bash .github/run.sh bash tests/ci/hosting.sh
+
   docker:
     name: Docker Compose
     runs-on: ubuntu-24.04

@@ -165,7 +165,7 @@ final class Installer
         $info = ($db['driver'] ?? 'mysql') === 'mysql' ? $this->database($db) : ['ours' => false];
         $url = $this->url((string) ($input['url'] ?? ''));
         $path = trim((string) ($input['panel_path'] ?? 'panel'), '/ ');
-        if (preg_match('/^[a-z0-9][a-z0-9_-]{2,40}$/i', $path) !== 1 || in_array(strtolower($path), ['api', 'app', 'docs', 'hooks', 'install', 'pay', 'sub', 'assets', 'fonts', 'storage', 'up', 'bot'], true)) {
+        if (preg_match('/^[a-z0-9][a-z0-9_-]{2,40}$/i', $path) !== 1 || in_array(strtolower($path), ['api', 'app', 'docs', 'files', 'hooks', 'install', 'media', 'pay', 'sub', 'assets', 'fonts', 'storage', 'up', 'bot'], true)) {
             throw new ShopException('مسیر پنل باید ۳ تا ۴۰ نویسه انگلیسی باشد و با مسیرهای سیستم یکی نباشد.');
         }
         $key = trim((string) ($input['app_key'] ?? ''));
