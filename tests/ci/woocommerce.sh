@@ -46,7 +46,8 @@ ln -s "$root/integrations/woocommerce/panalevps-woocommerce" /tmp/wp/wp-content/
 nohup "${WP[@]}" server --host=127.0.0.1 --port=8200 > /tmp/wp.log 2>&1 &
 sleep 2
 "${WP[@]}" core version; "${WP[@]}" plugin get woocommerce --field=version
-"${WP[@]}" eval-file tests/ci/woocommerce.php
+"${WP[@]}" eval-file tests/ci/woocommerce.php | tee /tmp/woo.txt
+grep -q 'ووکامرس کامل کار می‌کند' /tmp/woo.txt || { echo '✘ تست ووکامرس نیمه‌کاره تمام شد'; exit 1; }
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8200/?rest_route=/panalevps/v1/webhook')" == 403 ]] && echo '✔ وب‌هوک بدون امضا از بیرون هم رد شد'
 # وب‌هوک واقعی خود برنامه باید به وردپرس رسیده باشد
-php -r '$d = new PDO("sqlite:/tmp/shop.sqlite"); foreach ($d->query("select event, status_code, error from webhook_deliveries") as $r) { echo $r["event"], " → ", $r["status_code"] ?? $r["error"], "\n"; if ((int) $r["status_code"] !== 200) exit(1); }'
+php -r '$d = new PDO("sqlite:/tmp/shop.sqlite"); $n = 0; foreach ($d->query("select event, status_code, error from webhook_deliveries") as $r) { echo $r["event"], " → ", $r["status_code"] ?? $r["error"], "\n"; if ((int) $r["status_code"] !== 200) exit(1); $n++; } if ($n < 2) { echo "✘ وب‌هوک فرستاده نشد\n"; exit(1); } echo "✔ وب‌هوک واقعی به وردپرس رسید: $n بار\n";'
