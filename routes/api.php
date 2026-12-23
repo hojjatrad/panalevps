@@ -44,6 +44,8 @@ Route::prefix('client/v1')->name('client.')->group(function (): void {
             Route::post('auto-renew', 'autoRenew')->middleware('client:owner')->name('auto-renew');
             Route::post('rename', 'rename')->name('rename');
             Route::post('revoke', 'revoke')->name('revoke');
+            Route::get('protocols', 'protocols')->name('protocols');
+            Route::post('protocol', 'switchProtocol')->name('protocol');
         });
 
         Route::post('orders', [OrderController::class, 'store'])->name('orders.store');

@@ -294,10 +294,11 @@ final class SystemTest extends BotTestCase
     public function test_update_checks_version_signature_and_package(): void
     {
         config(['platform.update.repository' => 'x/y']);
-        $release = fn (string $tag, bool $pre = false): array => ['tag_name' => $tag, 'prerelease' => $pre, 'draft' => false, 'body' => 'تغییرها', 'html_url' => 'https://github.com/x/y', 'published_at' => '2026-12-01T00:00:00Z', 'assets' => [['name' => 'panalevps.zip', 'browser_download_url' => 'https://github.com/x/y/p.zip'], ['name' => 'panalevps.zip.sha256', 'browser_download_url' => 'https://github.com/x/y/p.zip.sha256']]];
+        $release = fn (string $tag, bool $pre = false): array => ['tag_name' => $tag, 'prerelease' => $pre, 'draft' => false, 'body' => 'تغییرها', 'html_url' => 'https://github.com/x/y', 'published_at' => '2026-12-01T00:00:00Z', 'assets' => [['name' => 'panalevps-woocommerce-1.2.0.zip', 'browser_download_url' => 'https://github.com/x/y/woo.zip'], ['name' => 'panalevps-1.2.0.zip', 'browser_download_url' => 'https://github.com/x/y/p.zip'], ['name' => 'panalevps-1.2.0.zip.sha256', 'browser_download_url' => 'https://github.com/x/y/p.zip.sha256']]];
         Http::fake(['api.github.com/*' => Http::response([$release('v9.0.0-beta', true), $release('v1.2.0'), $release('v1.0.0')]), '*.sha256' => Http::response(str_repeat('0', 64)), '*.zip' => Http::response(str_repeat('x', 5000))]);
         $updates = app(UpdateService::class);
         $this->assertSame(['1.2.0', true], [$updates->check(true)['latest'], $updates->check()['available']]);
+        $this->assertSame('https://github.com/x/y/p.zip', $updates->check()['asset'], 'افزونه وردپرس با بسته برنامه اشتباه گرفته نمی‌شود');
         config(['platform.update.channel' => 'beta']);
         $this->assertSame('9.0.0-beta', $updates->check(true)['latest']);
         config(['platform.update.channel' => 'stable']);

@@ -69,7 +69,8 @@ final class UpdateService
         if ($release === null) {
             return [...$empty, 'error' => null, 'notes' => 'هنوز نسخه‌ای منتشر نشده است.'];
         }
-        $asset = fn (string $suffix): ?string => collect((array) ($release['assets'] ?? []))->first(fn ($a): bool => str_ends_with((string) $a['name'], $suffix))['browser_download_url'] ?? null;
+        // کنار بسته برنامه، فایل‌های دیگری مثل افزونه وردپرس هم منتشر می‌شوند
+        $asset = fn (string $suffix): ?string => collect((array) ($release['assets'] ?? []))->first(fn ($a): bool => preg_match('/^panalevps-\d[^\/]*'.preg_quote($suffix, '/').'$/', (string) $a['name']) === 1)['browser_download_url'] ?? null;
         $latest = ltrim((string) $release['tag_name'], 'v');
         $result = [...$empty, 'latest' => $latest, 'available' => version_compare($latest, $current, '>'), 'notes' => Str::limit((string) ($release['body'] ?? ''), 8000), 'url' => $release['html_url'] ?? null, 'published' => $release['published_at'] ?? null, 'asset' => $asset('.zip'), 'checksum' => $asset('.zip.sha256'), 'signature' => $asset('.zip.sig')];
         Cache::put($key, $result, 3600);

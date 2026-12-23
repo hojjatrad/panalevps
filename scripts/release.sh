@@ -24,6 +24,7 @@ fi
 
 # فقط چیزهایی که برای اجرا لازم است
 cp -a app artisan bootstrap config database docs lang modules routes composer.json composer.lock VERSION .env.example .htaccess README.md CHANGELOG.md "$stage/"
+rm -rf "$stage/docs/images" # عکس‌های راهنما فقط برای GitHub است
 mkdir -p "$stage/resources" "$stage/scripts"
 cp -a resources/views resources/fonts "$stage/resources/"
 cp -a scripts/install.sh scripts/panalevps scripts/templates "$stage/scripts/"
@@ -60,4 +61,9 @@ rm -f "$zip" "$zip.sha256" "$zip.sig"
 if [[ -n "${RELEASE_KEY:-}" ]]; then
     php scripts/sign.php "$zip" > "$zip.sig"
 fi
+# افزونه وردپرس جدا منتشر می‌شود؛ وردپرس همان ZIP را مستقیم نصب می‌کند
+plugin="$out/panalevps-woocommerce-$version.zip"
+rm -f "$plugin"
+(cd integrations/woocommerce && sed -i.bak "s/^ \* Version: .*/ * Version:           $version/; s/'PANALEVPS_WC_VERSION', '[^']*'/'PANALEVPS_WC_VERSION', '$version'/" panalevps-woocommerce/panalevps-woocommerce.php && rm -f panalevps-woocommerce/*.bak && zip -q -9 -X -r "$plugin" panalevps-woocommerce)
 echo "$zip ($(du -h "$zip" | cut -f1))"
+echo "$plugin ($(du -h "$plugin" | cut -f1))"

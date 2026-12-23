@@ -36,7 +36,17 @@ final class ModuleManager
 
     private static bool $registered = false;
 
-    public function __construct(private readonly Application $app, private readonly string $path, private readonly string $stateFile) {}
+    private readonly ModuleLicense $licenses;
+
+    public function __construct(private readonly Application $app, private readonly string $path, private readonly string $stateFile)
+    {
+        $this->licenses = new ModuleLicense(dirname($stateFile).'/module-licenses.json');
+    }
+
+    public function licenses(): ModuleLicense
+    {
+        return $this->licenses;
+    }
 
     /** @return array<string, Manifest> */
     public function all(): array
@@ -66,7 +76,8 @@ final class ModuleManager
     {
         $manifest = $this->all()[$id] ?? null;
 
-        return $manifest !== null && ($this->state()[$id] ?? $manifest->enabledByDefault);
+        // ماژول پولی تا وارد شدن کلید، خاموش می‌ماند
+        return $manifest !== null && ($this->state()[$id] ?? ($manifest->enabledByDefault && $manifest->license === null));
     }
 
     /** @return array<string, Manifest> */
@@ -133,6 +144,9 @@ final class ModuleManager
     {
         $manifest = $this->find($id);
         $this->assertCompatible($manifest);
+        if (! $this->licenses->valid($manifest)) {
+            throw new RuntimeException("ماژول «{$manifest->name}» لایسنس لازم دارد. اول کلید آن را وارد کنید.");
+        }
         foreach ($manifest->requires as $dependency => $constraint) {
             if (! $this->isEnabled($dependency)) {
                 throw new RuntimeException("ابتدا ماژول «{$dependency}» را فعال کنید.");
@@ -172,6 +186,24 @@ final class ModuleManager
         if (is_dir($manifest->path.'/database/migrations')) {
             Artisan::call('migrate', ['--path' => $manifest->path.'/database/migrations', '--realpath' => true, '--force' => true]);
         }
+    }
+
+    /**
+     * بررسی روزانه لایسنس‌ها؛ ماژولی که سازنده‌اش کلید را باطل کرده خاموش می‌شود.
+     *
+     * @return list<string> نام ماژول‌های خاموش‌شده
+     */
+    public function recheckLicenses(): array
+    {
+        $off = [];
+        foreach ($this->enabled() as $manifest) {
+            if ($manifest->license !== null && ! $this->licenses->recheck($manifest)) {
+                $this->setState($manifest->id, false);
+                $off[] = $manifest->name;
+            }
+        }
+
+        return $off;
     }
 
     /** نصب از ZIP: ابتدا در پوشه موقت باز و بررسی می‌شود و فقط در صورت سالم بودن جای نسخه قبلی را می‌گیرد. */

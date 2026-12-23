@@ -15,6 +15,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Services\Orders\OrderService;
 use App\Services\Vpn\InboundService;
+use App\Services\Vpn\SelfCare;
 use App\Services\Vpn\ServerPicker;
 use App\Vpn\Data\UserSpec;
 use App\Vpn\PanelException;
@@ -97,6 +98,44 @@ final class InboundTest extends TestCase
         $this->assertCount(0, app(ServerPicker::class)->candidates($this->product, $this->shop), 'زمان‌بندی هم رعایت می‌شود');
         $this->travel(2)->days();
         $this->assertSame([1], $spec($this->buy()));
+    }
+
+    public function test_customer_moves_to_another_protocol_and_keeps_volume_and_link(): void
+    {
+        $care = app(SelfCare::class);
+        $service = Service::query()->where('order_id', $this->buy()->id)->sole();
+        $this->assertFalse($care->abilities($service)['protocol'], 'تا مدیر روشن نکند، کاربر این دکمه را نمی‌بیند');
+        $this->settings(['services.user_protocol' => true]);
+        $this->assertSame(['1', '2'], $care->protocols($service)->pluck('remote_id')->all(), 'اینباند خاموش پیشنهاد نمی‌شود');
+        FakePanel::use($this->server->id, (string) $service->panel_id, 5 * 1024 ** 3);
+        [$link, $before] = [$service->subscriptionUrl(), (string) $service->panel_id];
+
+        $service = $care->switchProtocol($service, $this->row('2')->id);
+        $this->assertSame([[2], 5 * 1024 ** 3, $link], [$service->fresh()->inbounds, $service->fresh()->used_bytes, $service->fresh()->subscriptionUrl()]);
+        $this->assertArrayNotHasKey($before, FakePanel::$users[$this->server->id], 'کاربر قبلی از پنل حذف می‌شود');
+        $spec = FakePanel::$users[$this->server->id][$service->panel_id]['spec'];
+        $this->assertSame([[2], $service->volume_bytes - 5 * 1024 ** 3], [$spec->inbounds, $spec->volumeBytes]);
+        $this->assertSame(['1'], $care->protocols($service->fresh())->pluck('remote_id')->all(), 'پروتکل فعلی در فهرست نیست');
+        try {
+            $care->switchProtocol($service->fresh(), $this->row('1')->id);
+            $this->fail('دو تغییر پشت سر هم باید رد شود');
+        } catch (ShopException) {
+            $this->travel(61)->seconds();
+        }
+
+        // اگر پنل کاربر تازه را نسازد، سرویس قبلی سالم می‌ماند
+        FakePanel::$failCreate[$this->server->id] = new PanelException('rejected', 'خطا');
+        try {
+            $care->switchProtocol($service->fresh(), $this->row('1')->id);
+            $this->fail('خطای پنل باید به کاربر برسد');
+        } catch (PanelException) {
+            $this->assertSame([2], $service->fresh()->inbounds);
+            $this->assertArrayHasKey((string) $service->fresh()->panel_id, FakePanel::$users[$this->server->id]);
+        }
+
+        // محصولی که فقط یک اینباند دارد انتخابی برای کاربر نمی‌گذارد
+        $this->product->servers()->updateExistingPivot($this->server->id, ['inbounds' => json_encode([2])]);
+        $this->assertFalse($care->abilities($service->fresh())['protocol']);
     }
 
     public function test_product_that_only_uses_this_inbound_blocks_deletion(): void

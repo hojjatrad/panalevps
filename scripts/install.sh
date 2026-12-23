@@ -135,7 +135,7 @@ if [[ -z "$PACKAGE" ]]; then
     PACKAGE="$work/app.zip"
     api="https://api.github.com/repos/$REPO/releases/${VERSION:+tags/v}${VERSION:-latest}"
     release="$(curl -fsSL --retry 3 "$api" 2> /dev/null || true)"
-    url="$(grep -o '"browser_download_url": *"[^"]*\.zip"' <<< "$release" | head -1 | cut -d'"' -f4 || true)"
+    url="$(grep -o '"browser_download_url": *"[^"]*/panalevps-[0-9][^"/]*\.zip"' <<< "$release" | head -1 | cut -d'"' -f4 || true)"
     [[ -n "$url" ]] || die 'نسخه منتشرشده‌ای پیدا نشد یا GitHub در دسترس نیست. فایل ZIP را روی سرور بگذارید و با --package نصب کنید.'
     curl -fL --retry 3 --progress-bar -o "$PACKAGE" "$url"
     expected="$(curl -fsSL "$url.sha256" | cut -c1-64)"

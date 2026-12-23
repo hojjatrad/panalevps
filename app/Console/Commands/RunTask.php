@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Core\Modules\ModuleManager;
 use App\Models\Server;
+use App\Services\Notify\Notifier;
 use App\Services\Notify\ReminderService;
 use App\Services\Orders\PaymentService;
 use App\Services\RateService;
@@ -15,6 +17,7 @@ use App\Services\System\MaintenanceService;
 use App\Services\Vpn\RenewalService;
 use App\Services\Vpn\ServerMonitor;
 use App\Services\Vpn\ServiceManager;
+use App\Telegram\Support\Screen;
 use App\Vpn\PanelException;
 use Illuminate\Console\Command;
 use Throwable;
@@ -33,7 +36,7 @@ final class RunTask extends Command
             $count = match ($task) {
                 'pulse' => $this->pulse(), 'payments' => app(PaymentService::class)->sweep(), 'recover' => app(MaintenanceService::class)->recoverOrders(), 'broadcasts' => app(MaintenanceService::class)->broadcasts(),
                 'servers' => app(ServerMonitor::class)->checkAll(), 'usage' => $this->usage(), 'reminders' => app(ReminderService::class)->services() + app(ReminderService::class)->abandoned(), 'renew' => app(RenewalService::class)->run(),
-                'rates' => count(app(RateService::class)->refresh()), 'tiers' => app(ResellerService::class)->upgradeTiers(), 'backup' => app(BackupService::class)->scheduled() !== null ? 1 : 0, 'cleanup' => app(MaintenanceService::class)->cleanup(),
+                'rates' => count(app(RateService::class)->refresh()), 'tiers' => app(ResellerService::class)->upgradeTiers(), 'backup' => app(BackupService::class)->scheduled() !== null ? 1 : 0, 'cleanup' => app(MaintenanceService::class)->cleanup() + $this->licenses(),
                 default => null,
             };
         } catch (Throwable $e) {
@@ -50,6 +53,17 @@ final class RunTask extends Command
         $this->info($task.': '.$count);
 
         return self::SUCCESS;
+    }
+
+    /** ماژول پولی که لایسنسش باطل شده خاموش می‌شود و مدیر خبردار می‌شود. */
+    private function licenses(): int
+    {
+        $off = app(ModuleManager::class)->recheckLicenses();
+        if ($off !== []) {
+            app(Notifier::class)->admins(null, 'servers', fn (): Screen => Screen::make(bt('admin.license_ended', ['modules' => implode('، ', $off)])));
+        }
+
+        return count($off);
     }
 
     private function pulse(): int

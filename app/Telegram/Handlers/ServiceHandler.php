@@ -9,6 +9,7 @@ use App\Core\Support\Jalali;
 use App\Enums\ServiceStatus;
 use App\Exceptions\ShopException;
 use App\Models\AppAccount;
+use App\Models\Inbound;
 use App\Models\Service;
 use App\Repositories\ServiceRepository;
 use App\Repositories\UserRepository;
@@ -73,7 +74,8 @@ final class ServiceHandler
         $account = $this->credentials->accountFor($s);
         $screen->row($account !== null ? Btn::cb(bt('service.account'), 'sac:'.$s->id) : null, Btn::cb(bt('service.tutorial'), 'h'));
         $screen->row($can['toggle'] ? Btn::cb(bt($s->is_active ? 'service.turn_off' : 'service.turn_on'), 'st:'.$s->id) : null, $can['revoke'] ? Btn::cb(bt('service.revoke'), 'sx:'.$s->id) : null);
-        $screen->row($can['location'] ? Btn::cb(bt('service.location'), 'sm:'.$s->id) : null, $can['transfer'] ? Btn::cb(bt('service.transfer'), 'sf:'.$s->id) : null);
+        $screen->row($can['location'] ? Btn::cb(bt('service.location'), 'sm:'.$s->id) : null, $can['protocol'] ? Btn::cb(bt('service.protocol'), 'sp:'.$s->id) : null);
+        $screen->row($can['transfer'] ? Btn::cb(bt('service.transfer'), 'sf:'.$s->id) : null);
         $screen->row(Btn::cb(bt('service.rename'), 'srn:'.$s->id), Btn::cb(bt('common.refresh'), 'sv:'.$s->id));
         if ($can['delete']) {
             $screen->row(Btn::cb(bt('service.delete'), 'sdl:'.$s->id, 'danger'));
@@ -249,6 +251,19 @@ final class ServiceHandler
         }
         $this->orders->pay($order->load('user.bot'));
         $ctx->show(Screen::make(bt('service.moving'))->back('sv:'.$s->id));
+    }
+
+    public function protocols(Ctx $ctx): void
+    {
+        $s = $this->own($ctx, $ctx->arg(0));
+        $buttons = $this->care->protocols($s)->map(fn (Inbound $i): array => Btn::cb(Str::limit($i->name, 40).($i->protocol !== null && ! str_contains(strtolower($i->name), strtolower($i->protocol)) ? ' • '.strtoupper($i->protocol) : ''), "spp:{$s->id}:{$i->id}"));
+        $ctx->show(Screen::make(bt('service.protocols', ['name' => $s->name]))->grid($buttons, 1)->back('sv:'.$s->id));
+    }
+
+    public function changeProtocol(Ctx $ctx): void
+    {
+        $s = $this->care->switchProtocol($this->own($ctx, $ctx->arg(0)), $ctx->arg(1));
+        $this->view($ctx, $s, bt('service.protocol_changed'));
     }
 
     public function askTransfer(Ctx $ctx): void

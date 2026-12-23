@@ -11,7 +11,7 @@ final class SettingsSchema
 {
     /** تنظیم‌هایی که مدیر محدود به یک ربات (مثل نماینده) می‌تواند برای ربات خودش عوض کند؛ بقیه روی کل مجموعه یا هزینه‌ها اثر دارند. */
     public const PER_BOT = [
-        'general.brand', 'general.support', 'general.channel', 'general.maintenance', 'bot.*', 'mini.*', 'shop.order_ttl', 'shop.choose_location', 'services.user_toggle', 'services.user_revoke', 'services.user_transfer', 'services.user_location', 'services.location_price', 'services.gb_price', 'services.day_price', 'services.auto_renew',
+        'general.brand', 'general.support', 'general.channel', 'general.maintenance', 'bot.*', 'mini.*', 'shop.order_ttl', 'shop.choose_location', 'services.user_toggle', 'services.user_revoke', 'services.user_transfer', 'services.user_location', 'services.user_protocol', 'services.location_price', 'services.gb_price', 'services.day_price', 'services.auto_renew',
         'test.*', 'subscription.title', 'subscription.interval', 'wallet.*', 'payments.ttl', 'invoice.*', 'referral.*', 'loyalty.*', 'reseller.requests', 'notify.*',
     ];
 
@@ -56,6 +56,7 @@ final class SettingsSchema
                 Field::toggle('services.user_revoke', 'کاربر بتواند لینک را عوض کند')->default(true),
                 Field::toggle('services.user_transfer', 'کاربر بتواند سرویس را به کاربر دیگر منتقل کند')->default(false),
                 Field::toggle('services.user_location', 'کاربر بتواند لوکیشن را عوض کند')->default(false),
+                Field::toggle('services.user_protocol', 'کاربر بتواند پروتکل را عوض کند')->default(false)->help('از بین اینباندهای روشن همان سرور؛ نامی که در بخش «اینباندها» گذاشته‌اید به کاربر نشان داده می‌شود.'),
                 Field::money('services.location_price', 'هزینه تغییر لوکیشن')->default(0),
                 Field::money('services.gb_price', 'قیمت هر گیگ حجم اضافه')->default(0)->help('صفر یعنی فروش حجم اضافه خاموش باشد.'),
                 Field::money('services.day_price', 'قیمت هر روز زمان اضافه')->default(0),

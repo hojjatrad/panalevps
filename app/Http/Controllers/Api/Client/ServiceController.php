@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\Client;
 
 use App\Exceptions\ApiException;
 use App\Http\Presenters\ClientPresenter;
+use App\Models\Inbound;
 use App\Models\Product;
 use App\Models\Server;
 use App\Models\Service;
@@ -113,6 +114,19 @@ final class ServiceController
         $service = $session->service($id);
 
         return response()->json(['price' => (int) setting('services.location_price', 0), 'current' => ClientPresenter::location($service->server?->location), 'locations' => $this->care->destinations($service)->map(fn (Server $s): array => ['server_id' => $s->id, 'name' => $s->location->name ?? $s->name, 'country' => $s->location?->country])]);
+    }
+
+    /** پروتکل‌های دیگر همان سرور؛ حجم، زمان و لینک اشتراک با تغییر آن عوض نمی‌شود. */
+    public function protocols(ClientSession $session, int $id): JsonResponse
+    {
+        return response()->json(['protocols' => $this->care->protocols($session->service($id))->map(fn (Inbound $i): array => ['id' => $i->id, 'name' => $i->name, 'protocol' => $i->protocol])]);
+    }
+
+    public function switchProtocol(Request $request, ClientSession $session, int $id): JsonResponse
+    {
+        $data = $request->validate(['protocol_id' => ['required', 'integer']], [], ['protocol_id' => 'پروتکل']);
+
+        return $this->detail($this->care->switchProtocol($session->service($id), (int) $data['protocol_id']));
     }
 
     public function transfer(Request $request, ClientSession $session, UserRepository $users, Notifier $notifier, int $id): JsonResponse

@@ -9,6 +9,7 @@ use App\Exceptions\ShopException;
 use App\Models\Inbound;
 use App\Models\Product;
 use App\Models\Server;
+use App\Models\Service;
 use App\Vpn\Driver;
 use App\Vpn\PanelRegistry;
 use Illuminate\Support\Collection;
@@ -71,7 +72,7 @@ final class InboundService
             return [];
         }
         if ($wanted === []) {
-            $wanted = $this->typed($server, $rows->filter(fn (Inbound $i): bool => $i->sells())->sortBy('sort')->pluck('remote_id')->all());
+            $wanted = $this->ids($server, $rows->filter(fn (Inbound $i): bool => $i->sells())->sortBy('sort')->pluck('remote_id')->all());
         }
         $left = array_values(array_filter($wanted, fn (int|string $id): bool => ! $off->has((string) $id)));
 
@@ -95,6 +96,25 @@ final class InboundService
     {
         return Product::query()->whereHas('servers', fn ($q) => $q->where('servers.id', $inbound->server_id))->with(['servers' => fn ($q) => $q->where('servers.id', $inbound->server_id)])->get()
             ->filter(fn (Product $p): bool => array_map('strval', self::chosen($p->servers->first()?->getRelationValue('pivot'))) === [$inbound->remote_id])->count();
+    }
+
+    /**
+     * اینباندهایی که مشتری می‌تواند سرویسش را به آن‌ها ببرد: روشن، مجاز برای همان محصول و غیر از جایی که الان هست.
+     *
+     * @return Collection<int, Inbound>
+     */
+    public function alternatives(Service $service): Collection
+    {
+        $server = $service->server;
+        $product = $service->product;
+        if ($server === null || $product === null) {
+            return collect();
+        }
+        $chosen = array_map('strval', self::chosen($product->servers()->where('servers.id', $server->id)->first()?->getRelationValue('pivot')));
+        $current = array_map('strval', $service->inbounds ?? []);
+
+        return $server->inbounds()->orderBy('sort')->orderBy('id')->get()->toBase()
+            ->filter(fn (Inbound $i): bool => $i->sells() && ($chosen === [] || in_array($i->remote_id, $chosen, true)) && $current !== [$i->remote_id])->values();
     }
 
     /** @return class-string<Driver>|null پنلی که ساخت و حذف اینباند را از راه API پشتیبانی می‌کند */
@@ -147,20 +167,13 @@ final class InboundService
         $this->refresh($server);
     }
 
-    private function assertManaged(Server $server): void
-    {
-        if ($this->manager($server) === null) {
-            throw new ShopException('این پنل ساخت و تغییر اینباند را از بیرون قبول نمی‌کند. در خود پنل بسازید و بعد «خواندن دوباره از پنل» را بزنید.');
-        }
-    }
-
     /**
      * شناسه بعضی پنل‌ها عدد و بعضی متن است؛ نوع اصلی از ساختار سرور برمی‌گردد.
      *
      * @param  array<int, string>  $ids
      * @return list<int|string>
      */
-    private function typed(Server $server, array $ids): array
+    public function ids(Server $server, array $ids): array
     {
         $known = [];
         foreach ((array) ($server->structure['inbounds'] ?? []) as $item) {
@@ -168,5 +181,12 @@ final class InboundService
         }
 
         return array_values(array_map(fn (string $id): int|string => $known[$id] ?? $id, $ids));
+    }
+
+    private function assertManaged(Server $server): void
+    {
+        if ($this->manager($server) === null) {
+            throw new ShopException('این پنل ساخت و تغییر اینباند را از بیرون قبول نمی‌کند. در خود پنل بسازید و بعد «خواندن دوباره از پنل» را بزنید.');
+        }
     }
 }

@@ -1,0 +1,42 @@
+# با هر نسخه تازه در فایل VERSION روی شاخه main، بسته نصب ساخته و در GitHub Releases منتشر می‌شود.
+# نصب‌کننده یک‌خطی VPS و به‌روزرسانی آنلاین پنل از همین نسخه‌ها استفاده می‌کنند.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then echo "نسخه $version قبلاً منتشر شده است."; else echo 'new=yes' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v5
+        if: steps.version.outputs.new
+        with: { node-version: 22 }
+      - uses: shivammathur/setup-php@v2
+        if: steps.version.outputs.new
+        with: { php-version: '8.3', extensions: 'bcmath, gd, intl, sodium, zip', coverage: none }
+      - if: steps.version.outputs.new
+        run: bash scripts/release.sh
+        env:
+          # اختیاری: کلید خصوصی امضا (php scripts/sign.php keygen) در Secrets مخزن
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+      - if: steps.version.outputs.new
+        run: |
+          version='${{ steps.version.outputs.version }}'
+          awk -v v="$version" '$0 ~ "^## " { on = index($0, v) > 0; next } on' CHANGELOG.md > notes.md
+          [[ -s notes.md ]] || echo "نسخه $version" > notes.md
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "نسخه $version" --notes-file notes.md $([[ "$version" == *-* ]] && echo --prerelease)

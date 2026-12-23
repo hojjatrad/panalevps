@@ -8,6 +8,7 @@ use App\Core\Hooks\Hooks;
 use App\Core\Support\Fa;
 use App\Enums\ServiceStatus;
 use App\Exceptions\ShopException;
+use App\Models\Inbound;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Server;
@@ -190,23 +191,59 @@ final class ServiceManager
             throw new ShopException('سرویس همین حالا روی این سرور است.');
         }
         $old = $service->server;
+        $sameFamily = $old !== null && $old->driver === $target->driver;
+        $this->rebuild($service, $target, $this->inboundsFor($service->product, $target), $sameFamily ? ($service->secrets ?? []) : []);
+        $service->record('migrated', null, ['from' => $old?->name, 'to' => $target->name]);
+
+        return $service;
+    }
+
+    /**
+     * رفتن به اینباند دیگری از همان سرور (مثلاً از VLESS به Trojan). کاربر تازه‌ای روی پنل ساخته می‌شود و قبلی حذف می‌شود؛
+     * حجم، زمان و لینک اشتراک همان می‌ماند.
+     */
+    public function switchInbound(Service $service, Inbound $inbound): Service
+    {
+        if ($inbound->server_id !== $service->server_id || ! $inbound->sells()) {
+            throw new ShopException('این پروتکل برای سرویس شما در دسترس نیست.');
+        }
+        $server = $this->serverOf($service);
+        $before = $service->inbounds;
+        // دو کاربر هم‌زمان با یک نام روی یک پنل ممکن نیست
+        $service->panel_username = Str::limit((string) preg_replace('/_[a-z0-9]{5}$/', '', (string) $service->panel_username), 24, '').'_'.Str::lower(Str::random(5));
+        $this->rebuild($service, $server, $this->inbounds->ids($server, [$inbound->remote_id]), []);
+        $service->record('protocol_changed', null, ['from' => $before, 'to' => $inbound->name]);
+
+        return $service;
+    }
+
+    /**
+     * سرویس را با حجم و زمان باقی‌مانده روی مقصد می‌سازد و بعد نسخه قبلی را پاک می‌کند؛ اگر ساخت ناموفق باشد، قبلی دست‌نخورده می‌ماند.
+     *
+     * @param  list<int|string>  $inbounds
+     * @param  array<string,mixed>  $keep  کلیدهایی که اگر بمانند کانفیگ‌های قبلی هم کار می‌کنند
+     */
+    private function rebuild(Service $service, Server $target, array $inbounds, array $keep): void
+    {
+        $old = $service->server;
         $oldId = (string) $service->panel_id;
+        $username = $service->panel_username;
         try {
+            $service->panel_username = (string) $service->getOriginal('panel_username');
             $this->sync($service);
         } catch (Throwable) {
             // سرور قبلی ممکن است خاموش باشد؛ با آخرین مصرف ثبت‌شده ادامه می‌دهیم
         }
-        $sameFamily = $old !== null && $old->driver === $target->driver;
+        $service->panel_username = $username;
         $service->setRelation('server', $target);
         $service->server_id = $target->id;
-        $service->inbounds = $this->inboundsFor($service->product, $target);
+        $service->inbounds = $inbounds;
         $service->meta = [...($service->meta ?? []), 'usage_base' => $service->used_bytes, 'usage_offset' => 0, 'counter_last' => 0];
-        $user = $this->driver($target)->createUser($this->spec($service, $sameFamily ? ($service->secrets ?? []) : []));
+        $user = $this->driver($target)->createUser($this->spec($service, $keep));
         $service->panel_id = $user->id;
         $service->panel_username = $user->username;
         $this->absorb($service, $user);
         $service->save();
-        $service->record('migrated', null, ['from' => $old?->name, 'to' => $target->name]);
         if ($old !== null) {
             try {
                 $this->driver($old)->deleteUser($oldId);
@@ -214,8 +251,6 @@ final class ServiceManager
                 $service->record('old_cleanup_failed', null, ['server' => $old->name, 'user' => $oldId, 'error' => Str::limit($e->getMessage(), 200)]);
             }
         }
-
-        return $service;
     }
 
     public function serverFor(Service $service, int $serverId): Server

@@ -21,12 +21,13 @@ const account = ref(null)
 const reveal = ref(false)
 const sheet = ref('')
 const show = (name) => computed({ get: () => sheet.value === name, set: (on) => { sheet.value = on ? name : '' } })
-const sheets = Object.fromEntries(['qr', 'configs', 'rename', 'transfer', 'units', 'location', 'app'].map((n) => [n, show(n)]))
+const sheets = Object.fromEntries(['qr', 'configs', 'rename', 'transfer', 'units', 'location', 'protocol', 'app'].map((n) => [n, show(n)]))
 const name = ref('')
 const receiver = ref('')
 const kind = ref('volume')
 const units = ref(10)
 const places = ref(null)
+const protocols = ref(null)
 
 const s = computed(() => service.value)
 const can = computed(() => s.value?.can ?? {})
@@ -88,6 +89,11 @@ const transfer = () => run(busy, async () => {
 })
 function addon(type) { kind.value = type; units.value = type === 'volume' ? 10 : 30; sheet.value = 'units' }
 const order = (body) => run(busy, async () => { const { order: made } = await post('/orders', { service_id: props.id, ...body }); sheet.value = ''; go('checkout', { id: made.id, initial: made }) })
+async function openProtocols() {
+    sheet.value = 'protocol'
+    protocols.value = (await get(`/services/${props.id}/protocols`).catch((e) => { toast(e.message, 'error'); sheet.value = ''; return {} })).protocols ?? null
+}
+const switchTo = (p) => run(busy, async () => { service.value = (await post(`/services/${props.id}/protocol`, { protocol_id: p.id })).service; configs.value = null; sheet.value = ''; toast('پروتکل عوض شد؛ لینک اشتراک را در برنامه به‌روز کنید') })
 async function move() {
     sheet.value = 'location'
     places.value = await get(`/services/${props.id}/locations`).catch((e) => { toast(e.message, 'error'); sheet.value = ''; return null })
@@ -141,6 +147,7 @@ async function move() {
             <Row v-if="live" icon="device-mobile" color="violet" title="حساب نرم‌افزار" note="نام کاربری و رمز ورود به برنامه" @click="openApp" />
             <Row icon="pencil-simple" color="slate" title="تغییر نام" :note="s.product?.name ? `پلن: ${s.product.name}` : ''" @click="name = s.name; sheet = 'rename'" />
             <Row v-if="can.revoke" icon="link-break" color="amber" title="ساخت لینک تازه" note="اگر لینک دست کس دیگری افتاده" @click="revoke" />
+            <Row v-if="can.protocol" icon="swap" color="teal" title="تغییر پروتکل" note="اگر روی اینترنت شما کند است" @click="openProtocols" />
             <Row v-if="can.transfer" icon="arrows-left-right" color="indigo" title="انتقال به کاربر دیگر" @click="receiver = ''; sheet = 'transfer'" />
             <Row v-if="can.delete" icon="trash" title="حذف سرویس" danger @click="remove" />
         </section>
@@ -186,6 +193,13 @@ async function move() {
                 <p class="mb-3 text-[13.5px] leading-6 text-soft">{{ places.price ? `هزینه جابه‌جایی ${money(places.price)} است.` : 'جابه‌جایی رایگان است.' }} حجم و زمان باقی‌مانده حفظ می‌شود ولی لینک عوض می‌شود.</p>
                 <p v-if="!places.locations.length" class="py-6 text-center text-[14px] text-soft">فعلاً لوکیشن دیگری برای این پلن نیست.</p>
                 <div v-else class="card divide-y divide-line overflow-hidden"><Row v-for="p in places.locations" :key="p.server_id" :title="place(p)" @click="order({ type: 'location', server_id: p.server_id })" /></div>
+            </template>
+        </Sheet>
+        <Sheet v-model="sheets.protocol.value" title="پروتکل تازه">
+            <div v-if="!protocols" class="space-y-2"><div v-for="i in 3" :key="i" class="skeleton h-14" /></div>
+            <template v-else>
+                <p class="mb-3 text-[13.5px] leading-6 text-soft">حجم، زمان و لینک اشتراک همان می‌ماند. بعد از تغییر، در برنامه گزینه به‌روزرسانی لینک را بزنید.</p>
+                <div class="card divide-y divide-line overflow-hidden"><Row v-for="p in protocols" :key="p.id" :title="p.name" :note="(p.protocol ?? '').toUpperCase()" @click="switchTo(p)" /></div>
             </template>
         </Sheet>
         <Sheet v-model="sheets.app.value" title="حساب نرم‌افزار">

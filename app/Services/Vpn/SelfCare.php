@@ -7,6 +7,7 @@ namespace App\Services\Vpn;
 use App\Enums\ServiceStatus;
 use App\Exceptions\ShopException;
 use App\Models\AppAccount;
+use App\Models\Inbound;
 use App\Models\Server;
 use App\Models\Service;
 use App\Models\User;
@@ -23,12 +24,12 @@ final class SelfCare
 {
     private const LIVE = [ServiceStatus::Active, ServiceStatus::OnHold];
 
-    public function __construct(private readonly ServiceManager $manager, private readonly CredentialService $credentials, private readonly ServerPicker $picker) {}
+    public function __construct(private readonly ServiceManager $manager, private readonly CredentialService $credentials, private readonly ServerPicker $picker, private readonly InboundService $inbounds) {}
 
     /**
      * دکمه‌هایی که برای این سرویس معنی دارند و قیمت حجم و زمان اضافه.
      *
-     * @return array{renew:bool, auto_renew:bool, volume:bool, days:bool, toggle:bool, revoke:bool, location:bool, transfer:bool, delete:bool, gb_price:int, day_price:int}
+     * @return array{renew:bool, auto_renew:bool, volume:bool, days:bool, toggle:bool, revoke:bool, location:bool, protocol:bool, transfer:bool, delete:bool, gb_price:int, day_price:int}
      */
     public function abilities(Service $s): array
     {
@@ -45,6 +46,7 @@ final class SelfCare
             'toggle' => setting('services.user_toggle', true, $bot) && ($s->server?->can('toggle') ?? false) && ! $byAdmin && ($live || $s->status === ServiceStatus::Disabled),
             'revoke' => setting('services.user_revoke', true, $bot) && ($s->server?->can('revoke') ?? false) && $live,
             'location' => setting('services.user_location', false, $bot) && $live && ! $s->is_test && $s->product_id !== null,
+            'protocol' => setting('services.user_protocol', false, $bot) && $live && ! $s->is_test && ($s->server?->can('create') ?? false) && $this->inbounds->alternatives($s)->isNotEmpty(),
             'transfer' => setting('services.user_transfer', false, $bot) && $live && ! $s->is_test,
             'delete' => ! $live && ! in_array($s->status, [ServiceStatus::Disabled, ServiceStatus::Pending], true),
             'gb_price' => $gb, 'day_price' => $day,
@@ -114,6 +116,24 @@ final class SelfCare
     {
         $this->assert($service, 'delete');
         $this->manager->delete($service);
+    }
+
+    /** @return Collection<int, Inbound> پروتکل‌هایی که مشتری می‌تواند انتخاب کند */
+    public function protocols(Service $service): Collection
+    {
+        $this->assert($service, 'protocol');
+
+        return $this->inbounds->alternatives($service);
+    }
+
+    public function switchProtocol(Service $service, int $inboundId): Service
+    {
+        $inbound = $this->protocols($service)->firstWhere('id', $inboundId) ?? throw new ShopException(bt('service.no_protocol'));
+        if (! Cache::add("protocol:{$service->id}", 1, 60)) {
+            throw new ShopException(bt('common.too_fast'));
+        }
+
+        return $this->manager->switchInbound($service, $inbound);
     }
 
     /** @return Collection<int, Server> از هر لوکیشن یک سرور */

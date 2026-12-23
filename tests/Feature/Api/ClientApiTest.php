@@ -30,6 +30,7 @@ use App\Services\Orders\OrderService;
 use App\Services\Orders\PaymentService;
 use App\Services\Security\InitData;
 use App\Services\Vpn\CredentialService;
+use App\Services\Vpn\InboundService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Http;
@@ -377,6 +378,17 @@ final class ClientApiTest extends ApiTestCase
         $this->assertSame(30 * 1024 ** 3, Service::query()->find($id)->volume_bytes);
         $api->postJson(self::API.'orders', ['type' => 'volume', 'service_id' => $id, 'units' => 6000])->assertStatus(422);
         $api->postJson(self::API.'orders', ['type' => 'days', 'service_id' => $id])->assertStatus(422)->assertJsonValidationErrors('units');
+
+        // تغییر پروتکل روی همان سرور
+        $api->getJson(self::API."services/{$id}/protocols")->assertStatus(422);
+        FakePanel::$inbounds = [['id' => 1, 'name' => 'Reality', 'protocol' => 'vless'], ['id' => 2, 'name' => 'WS', 'protocol' => 'vmess']];
+        app(InboundService::class)->refresh($de);
+        $this->settings(['services.user_protocol' => true]);
+        $choice = $api->getJson(self::API."services/{$id}/protocols")->assertOk()->json('protocols');
+        $this->assertSame(['Reality', 'WS'], array_column($choice, 'name'));
+        $api->postJson(self::API."services/{$id}/protocol", ['protocol_id' => 999])->assertStatus(422);
+        $api->postJson(self::API."services/{$id}/protocol", ['protocol_id' => $choice[1]['id']])->assertOk()->assertJsonPath('service.can.protocol', true);
+        $this->assertSame([2], Service::query()->find($id)->inbounds);
 
         $where = $api->getJson(self::API."services/{$id}/locations")->assertOk()->json();
         $this->assertSame([7000, [['server_id' => $nl->id, 'name' => 'هلند', 'country' => 'NL']]], [$where['price'], $where['locations']]);

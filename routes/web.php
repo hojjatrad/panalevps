@@ -102,6 +102,8 @@ Route::prefix((string) config('platform.panel_path'))->name('panel.')->middlewar
         Route::controller(ModuleController::class)->prefix('modules')->group(function (): void {
             Route::get('/', 'show')->name('modules');
             Route::post('/', 'upload')->name('modules.upload');
+            Route::post('{id}/install', 'install')->name('modules.install');
+            Route::post('{id}/license', 'activate')->name('modules.license');
             Route::post('{id}/toggle', 'toggle')->name('modules.toggle');
             Route::delete('{id}', 'remove')->name('modules.remove');
         });

@@ -18,7 +18,7 @@ final class Manifest
         public readonly string $id, public readonly string $name, public readonly string $version, public readonly string $type,
         public readonly string $description, public readonly string $core, public readonly array $requires, public readonly string $namespace,
         public readonly ?string $provider, public readonly array $gateways, public readonly array $panels, public readonly bool $enabledByDefault,
-        public readonly string $icon, public readonly string $color, public readonly string $author, public readonly ?string $warning, public readonly string $path,
+        public readonly string $icon, public readonly string $color, public readonly string $author, public readonly ?string $warning, public readonly string $path, public readonly ?string $license = null,
     ) {}
 
     public static function load(string $path): self
@@ -50,8 +50,21 @@ final class Manifest
             $json['id'], $json['name'], $json['version'], (string) ($json['type'] ?? 'feature'), (string) ($json['description'] ?? ''),
             (string) ($json['core'] ?? '*'), (array) ($json['requires'] ?? []), $json['namespace'], $json['provider'] ?? null,
             array_values((array) ($json['gateways'] ?? [])), array_values((array) ($json['panels'] ?? [])), (bool) ($json['enabled'] ?? true),
-            (string) ($json['icon'] ?? 'puzzle-piece'), (string) ($json['color'] ?? 'slate'), (string) ($json['author'] ?? ''), $json['warning'] ?? null, $path,
+            (string) ($json['icon'] ?? 'puzzle-piece'), (string) ($json['color'] ?? 'slate'), (string) ($json['author'] ?? ''), $json['warning'] ?? null, $path, self::licenseServer($json['license'] ?? null),
         );
+    }
+
+    /** آدرس بررسی لایسنس؛ فقط ماژول‌های پولی آن را دارند و باید HTTPS باشد تا کلید در راه دیده نشود. */
+    private static function licenseServer(mixed $url): ?string
+    {
+        if ($url === null || $url === '' || $url === false) {
+            return null;
+        }
+        if (! is_string($url) || ! str_starts_with($url, 'https://') || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            throw new InvalidArgumentException('فیلد license در module.json باید یک آدرس HTTPS باشد.');
+        }
+
+        return $url;
     }
 
     /** @return array<string,mixed> */

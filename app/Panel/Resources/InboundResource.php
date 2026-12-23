@@ -76,7 +76,7 @@ final class InboundResource extends Resource
     public function fields(?Model $record): array
     {
         if ($record !== null && $record->exists) {
-            return [Field::text('name', 'نام در پنل فروش')->required()->rules('max:120')->help('فقط مدیران می‌بینند؛ نام روی خود پنل VPN عوض نمی‌شود.'), Field::text('note', 'یادداشت')->rules('max:300'), ...Field::schedule()];
+            return [Field::text('name', 'نام در پنل فروش')->required()->rules('max:120')->help('اگر «تغییر پروتکل» برای کاربران روشن باشد، همین نام را می‌بینند. نام روی خود پنل VPN عوض نمی‌شود.'), Field::text('note', 'یادداشت')->rules('max:300'), ...Field::schedule()];
         }
         $presets = $this->presets();
 

@@ -15,8 +15,10 @@ use App\Models\ResellerInvoice;
 use App\Models\ResellerRequest;
 use App\Models\Service;
 use App\Services\Resellers\ResellerService;
+use App\Services\Vpn\InboundService;
 use Tests\BotTestCase;
 use Tests\Support\Chatter;
+use Tests\Support\FakePanel;
 
 /** دکمه‌هایی که خزنده به آن‌ها نمی‌رسد، چون پیش‌نیاز خاصی دارند. */
 final class ButtonsTest extends BotTestCase
@@ -47,6 +49,24 @@ final class ButtonsTest extends BotTestCase
         $sara->press('smm:'.$service->id.':9999');
         $this->chatter('علی')->start()->press('smm:'.$service->id.':'.$de->id);
         $this->assertSame($nl->id, $service->refresh()->server_id);
+    }
+
+    public function test_customer_changes_the_protocol(): void
+    {
+        $this->settings(['services.user_protocol' => true]);
+        $server = $this->server();
+        $this->product([], $server);
+        FakePanel::$inbounds = [['id' => 1, 'name' => 'Reality', 'protocol' => 'vless'], ['id' => 2, 'name' => 'تروجان <ویژه>', 'protocol' => 'trojan']];
+        app(InboundService::class)->refresh($server);
+        $sara = $this->chatter()->start();
+        $sara->user()->update(['balance' => 100000]);
+        $sara->press('shop')->tap('۳۰ گیگ')->tap('خرید')->tap('از کیف پول');
+        $service = Service::query()->sole();
+        $sara->press('sv:'.$service->id)->tap('تغییر پروتکل')->see('لینک اشتراک همان می‌ماند')->tap('تروجان')->see('پروتکل عوض شد');
+        $this->assertSame([2], $service->refresh()->inbounds);
+        // سرویس دیگران
+        $this->chatter('علی')->start()->press('spp:'.$service->id.':1');
+        $this->assertSame([2], $service->refresh()->inbounds);
     }
 
     /** @return list<array<string,mixed>> */
