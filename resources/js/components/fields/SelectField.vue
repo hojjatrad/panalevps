@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../../lib/api'
+import { latin } from '../../lib/format'
 import Icon from '../Icon.vue'
 
 const props = defineProps({ modelValue: { type: [String, Number, Array, Boolean], default: null }, options: { type: Array, default: () => [] }, multiple: Boolean, clearable: Boolean, placeholder: { type: String, default: 'انتخاب کنید' }, remote: { type: String, default: '' }, id: { type: String, default: '' }, disabled: Boolean, bad: Boolean, groups: { type: Object, default: null } })
@@ -90,7 +91,7 @@ onBeforeUnmount(() => { document.removeEventListener('mousedown', outside); remo
             <span v-if="multiple && picked.length" class="flex grow flex-wrap gap-1.5">
                 <span v-for="value in picked" :key="value" class="badge c-primary !py-0.5">{{ label(value) }}<Icon name="x" size="13" class="cursor-pointer" @click.stop="pick({ value })" /></span>
             </span>
-            <span v-else class="grow truncate" :class="empty ? 'text-faint' : ''">{{ empty ? placeholder : label(picked[0]) }}</span>
+            <span v-else class="grow truncate" :class="empty ? 'text-faint' : latin(label(picked[0]))">{{ empty ? placeholder : label(picked[0]) }}</span>
             <span v-if="clearable && !empty && !multiple" role="button" aria-label="پاک کردن" class="text-faint hover:text-ink" @click.stop="emit('update:modelValue', null)"><Icon name="x" size="16" /></span>
             <Icon name="caret-down" size="16" class="text-faint" />
         </button>

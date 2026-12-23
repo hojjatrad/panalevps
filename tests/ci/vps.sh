@@ -10,7 +10,7 @@ expect() { local got; got="$(code "$1" "$2")"; [[ " $3 " == *" $got "* ]] || fai
 
 apt-get update -qq && apt-get install -y -qq python3 iproute2 curl > /dev/null
 nohup python3 tests/ci/telegram.py 9901 /tmp/telegram.log > /dev/null 2>&1 &
-bash scripts/install.sh --package "$(ls "$PWD"/dist/*.zip)" --domain shop.example.com --brand 'فروشگاه آزمایشی' --admin boss --password 'Str0ng-Pass-2026' --telegram 55501 --token 1234567890:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --telegram-api http://127.0.0.1:9901 --yes
+bash scripts/install.sh --package "$(ls "$PWD"/dist/panalevps-[0-9]*.zip)" --domain shop.example.com --brand 'فروشگاه آزمایشی' --admin boss --password 'Str0ng-Pass-2026' --telegram 55501 --token 1234567890:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --telegram-api http://127.0.0.1:9901 --yes
 
 echo '=== وضعیت بعد از نصب'
 grep -q '"method": "setWebhook"' /tmp/telegram.log && echo '✔ وب‌هوک ثبت شد'

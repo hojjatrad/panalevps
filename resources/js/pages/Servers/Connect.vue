@@ -56,7 +56,7 @@ const caps = computed(() => Object.entries(result.value?.labels ?? {}).map(([k, 
 
 <template>
     <Head title="اتصال هوشمند سرور" text="هر اطلاعاتی دارید وارد کنید؛ نوع پنل، نسخه و قابلیت‌ها خودکار پیدا می‌شود." icon="hard-drives" color="teal"><Link :href="`${base}/r/servers`" class="btn btn-plain"><Icon name="arrow-right" size="18" />سرورها</Link></Head>
-    <div class="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="latin mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <button v-for="[key, icon, title, text] in [['panel', 'browser', 'پنل تحت وب', 'Marzban، 3x-ui، Hiddify، Remnawave و …'], ['ssh', 'terminal-window', 'سرور با SSH', 'WireGuard، OpenVPN، ocserv، L2TP'], ['manual', 'archive', 'کانفیگ دستی', 'فروش کانفیگ‌هایی که خودتان دارید'], ['custom', 'code', 'درایور سفارشی', 'هر پنلی که API دارد، بدون کدنویسی']]" :key="key" type="button" class="card flex items-center gap-3 p-4 text-start transition-colors" :class="mode === key ? '!border-primary bg-primary-soft' : 'hover:bg-raised'" @click="choose(key)"><span class="tile c-teal size-11"><Icon :name="icon" size="24" /></span><span><b>{{ title }}</b><span class="block text-[12px] text-soft">{{ text }}</span></span></button>
     </div>
     <div class="grid items-start gap-4 lg:grid-cols-2">

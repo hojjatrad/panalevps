@@ -90,6 +90,8 @@
     .tile { display: grid; place-items: center; border-radius: 12px; background: color-mix(in oklab, var(--c) 13%, var(--surface)); color: color-mix(in oklab, var(--c) 88%, var(--ink)) }
     /* آدرس، پورت، توکن و شماره‌های فنی باید با رقم لاتین دیده شوند تا با چیزی که کپی می‌شود یکی باشد */
     .ltr { direction: ltr; text-align: left; unicode-bidi: isolate; font-feature-settings: normal }
+    /* نام‌های فنی مثل 3x-ui و v2rayNG نباید رقم فارسی بگیرند */
+    .latin { font-feature-settings: normal }
     .code { direction: ltr; unicode-bidi: isolate; font-feature-settings: normal; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px }
     .menu { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 48px -12px rgb(10 12 30 / 28%); padding: 6px }
     .menu-item { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 10px; font-size: 13.5px; text-align: start; color: var(--ink) } .menu-item:hover, .menu-item.on { background: var(--raised) } .menu-item.danger { color: #e11d48 }

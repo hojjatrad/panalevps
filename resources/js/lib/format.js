@@ -6,6 +6,8 @@ export const en = (value) => String(value ?? '').replace(/[۰-۹]/g, (d) => FA.i
 export const group = (value) => String(value ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, '٬')
 // علامت منفی در متن راست‌به‌چپ بدون این جداکننده‌ها به سمت اشتباه عدد می‌پرد
 export const num = (value) => (value < 0 ? `\u2066−${fa(group(Math.abs(Math.round(value))))}\u2069` : fa(group(Math.round(value || 0))))
+/** نام فنی مثل 3x-ui یا v2rayNG؛ رقم چسبیده به حرف لاتین، لاتین نمایش داده می‌شود */
+export const latin = (text) => (/[A-Za-z]-?\d|\d[A-Za-z]/.test(String(text ?? '')) ? 'latin' : '')
 export const money = (value) => `${num(value)} تومان`
 
 /** عدد کوتاه برای نمودار و کارت: ۱٫۲ میلیون */
