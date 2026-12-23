@@ -37,12 +37,11 @@ mkdir -p /tmp/wp
 "${WP[@]}" config create --dbname=wp --dbuser=root --dbpass=root --dbhost=127.0.0.1:3308 --quiet
 "${WP[@]}" core install --url=http://127.0.0.1:8200 --title=Shop --admin_user=admin --admin_password=admin --admin_email=a@example.com --skip-email --quiet
 "${WP[@]}" plugin install woocommerce --activate --quiet
-# اولین اجرای ووکامرس جدول‌هایش را می‌سازد و همان دستور را نیمه‌کاره تمام می‌کند
-"${WP[@]}" eval 'WC_Install::install();' > /dev/null
+# ووکامرس تازه‌نصب، اولین صفحه مدیریت را به راه‌انداز خودش می‌فرستد و دستور بعدی wp-cli بی‌صدا تمام می‌شود
+"${WP[@]}" eval 'WC_Install::install(); delete_transient( "_wc_activation_redirect" );' > /dev/null
 ln -s "$root/integrations/woocommerce/panalevps-woocommerce" /tmp/wp/wp-content/plugins/panalevps-woocommerce
-set +e
-"${WP[@]}" plugin activate panalevps-woocommerce --debug --exec='register_shutdown_function( function () { fwrite( STDERR, "پایان: " . json_encode( error_get_last() ) . " هوک: " . json_encode( $GLOBALS["wp_current_filter"] ?? null ) . " خروجی: " . json_encode( ob_get_level() ) . " " . substr( (string) @ob_get_contents(), 0, 300 ) . "\n" ); } );' 2>&1 | grep -v 'bootstrap\|Adding command\|commandfactory\|Adding empty' | tail -15 | cut -c1-500
-echo "کد خروج: ${PIPESTATUS[0]}"; "${WP[@]}" option get active_plugins --format=json; exit 1
+"${WP[@]}" plugin activate panalevps-woocommerce
+"${WP[@]}" plugin is-active panalevps-woocommerce
 "${WP[@]}" option update woocommerce_custom_orders_table_enabled yes > /dev/null
 nohup "${WP[@]}" server --host=127.0.0.1 --port=8200 > /tmp/wp.log 2>&1 &
 sleep 2
