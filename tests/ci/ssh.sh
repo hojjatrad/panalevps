@@ -85,7 +85,7 @@ C
 systemctl restart ocserv
 
 # shadowsocks-rust
-version="$(curl -fsSL https://api.github.com/repos/shadowsocks/shadowsocks-rust/releases/latest | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)"
+version=v1.25.0
 curl -fsSL "https://github.com/shadowsocks/shadowsocks-rust/releases/download/$version/shadowsocks-$version.x86_64-unknown-linux-gnu.tar.xz" | tar xJ -C /usr/local/bin
 mkdir -p /etc/shadowsocks-rust
 printf '{"server":"0.0.0.0","server_port":8388,"method":"2022-blake3-aes-128-gcm","password":"%s","mode":"tcp_only"}\n' "$(openssl rand -base64 16)" > /etc/shadowsocks-rust/config.json

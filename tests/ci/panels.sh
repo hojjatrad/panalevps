@@ -82,10 +82,21 @@ remnawave-2 | remnawave-3)
     driver '{"url":"http://127.0.0.1:3000","username":"admin","password":"Secret-Password-0123456789"}' remnawave
     ;;
 3x-ui)
+    pull ghcr.io/mhsanaei/3x-ui:latest
+    docker run -d --name panel --network host -e XUI_ENABLE_FAIL2BAN=false ghcr.io/mhsanaei/3x-ui:latest
+    sleep 8
+    docker exec panel /app/x-ui setting -username admin -password Secret-Pass-1 -port 2053 -webBasePath /secret/ || docker exec panel ./x-ui setting -username admin -password Secret-Pass-1 -port 2053 -webBasePath /secret/
+    docker restart panel > /dev/null
+    ready http://127.0.0.1:2053/secret/
+    php tests/ci/inbound.php http://127.0.0.1:2053/secret admin Secret-Pass-1
+    driver '{"url":"http://127.0.0.1:2053/secret","username":"admin","password":"Secret-Pass-1"}' 3x-ui
+    ;;
+x-ui)
     # نسخه اصلی X-UI که خیلی از سرورهای قدیمی هنوز دارند
     mkdir -p /tmp/xui && curl -fsSL https://github.com/vaxilu/x-ui/releases/download/0.3.2/x-ui-linux-amd64.tar.gz | tar xz -C /tmp/xui
     chmod +x /tmp/xui/x-ui/x-ui /tmp/xui/x-ui/bin/*
-    docker run -d --name panel --network host -v /tmp/xui/x-ui:/x-ui -w /x-ui ubuntu:22.04 ./x-ui
+    pull ubuntu:22.04
+    docker run -d --name panel --network host -v /tmp/xui/x-ui:/x-ui -v /usr/share/zoneinfo:/usr/share/zoneinfo:ro -w /x-ui ubuntu:22.04 ./x-ui
     ready http://127.0.0.1:54321/
     timeout -k 5 100 php tests/ci/inbound.php http://127.0.0.1:54321 admin admin
     driver '{"url":"http://127.0.0.1:54321","username":"admin","password":"admin"}' x-ui
