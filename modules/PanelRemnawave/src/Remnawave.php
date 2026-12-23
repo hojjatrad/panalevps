@@ -195,7 +195,12 @@ final class Remnawave extends Driver
 
     private function authorized(): PendingRequest
     {
-        return $this->http()->withToken($this->credential('api_key') ?: (string) $this->session(function (): string {
+        if ($this->credential('api_key') !== '') {
+            return $this->http()->withToken($this->credential('api_key'));
+        }
+
+        // توکن ورود مدیر فقط همراه این سرآیند پذیرفته می‌شود؛ بدون آن پنل به همه درخواست‌ها 403 می‌دهد
+        return $this->http()->withHeaders(['X-Remnawave-Client-Type' => 'browser'])->withToken((string) $this->session(function (): string {
             $response = $this->send($this->http(), 'POST', 'api/auth/login', ['username' => $this->credential('username'), 'password' => $this->credential('password')]);
             if (in_array($response->status(), [400, 401, 403], true)) {
                 throw PanelException::auth();

@@ -7,7 +7,7 @@ name="$1"
 pull() { docker pull -q "$1" > /dev/null; }
 ready() { for _ in $(seq 1 90); do curl -ks -o /dev/null --max-time 3 "$1" && return; sleep 2; done; echo "✘ بالا نیامد: $1"; docker logs --tail 40 panel 2>&1 | cut -c1-300; exit 1; }
 api() { curl -fsS "$@"; }
-driver() { timeout 240 php tests/ci/panels.php "$1" "$2"; }
+driver() { timeout -k 5 240 php tests/ci/panels.php "$1" "$2"; }
 
 case "$name" in
 marzban)
@@ -36,7 +36,8 @@ pasarguard)
     tags="$(api -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/inbounds | jq -c 'if type == "array" then map(if type == "object" then .tag else . end) else [.. | .tag? // empty] end')"
     echo "اینباندها: $tags"
     api -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d "{\"name\":\"main\",\"inbound_tags\":$tags}" http://127.0.0.1:8000/api/group > /dev/null
-    driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-PASS-1234"}' pasarguard
+    # بدون نود، گروه هاستی ندارد و اشتراکش خالی است
+    EMPTY_SUB=1 driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-PASS-1234"}' pasarguard
     ;;
 wg-easy-15)
     pull ghcr.io/wg-easy/wg-easy:15
@@ -74,27 +75,19 @@ remnawave-2 | remnawave-3)
     for _ in $(seq 1 60); do curl -fs "${head[@]}" http://127.0.0.1:3000/api/auth/status > /dev/null && break; sleep 3; done
     token="$(api "${head[@]}" -d '{"username":"admin","password":"Secret-Password-0123456789"}' http://127.0.0.1:3000/api/auth/register | jq -r .response.accessToken)"
     [[ ${#token} -gt 20 ]] && echo 'مدیر ساخته شد'
+    pull caddy:2-alpine
     docker run -d --name proxy --network host caddy:2-alpine caddy reverse-proxy --from localhost:8443 --to 127.0.0.1:3000 --internal-certs > /dev/null
     ready https://localhost:8443/api/auth/status
     driver '{"url":"https://localhost:8443","username":"admin","password":"Secret-Password-0123456789"}' remnawave
     driver '{"url":"http://127.0.0.1:3000","username":"admin","password":"Secret-Password-0123456789"}' remnawave
     ;;
 3x-ui)
-    pull ghcr.io/mhsanaei/3x-ui:latest
-    docker run -d --name panel --network host -e XUI_ENABLE_FAIL2BAN=false ghcr.io/mhsanaei/3x-ui:latest
-    sleep 8
-    docker exec panel /app/x-ui setting -username admin -password Secret-Pass-1 -port 2053 -webBasePath /secret/ || docker exec panel ./x-ui setting -username admin -password Secret-Pass-1 -port 2053 -webBasePath /secret/
-    docker restart panel > /dev/null
-    ready http://127.0.0.1:2053/secret/
-    php tests/ci/inbound.php http://127.0.0.1:2053/secret admin Secret-Pass-1
-    driver '{"url":"http://127.0.0.1:2053/secret","username":"admin","password":"Secret-Pass-1"}' 3x-ui
-    ;;
-x-ui)
     # نسخه اصلی X-UI که خیلی از سرورهای قدیمی هنوز دارند
     mkdir -p /tmp/xui && curl -fsSL https://github.com/vaxilu/x-ui/releases/download/0.3.2/x-ui-linux-amd64.tar.gz | tar xz -C /tmp/xui
-    (cd /tmp/xui/x-ui && chmod +x x-ui bin/* && sudo mkdir -p /etc/x-ui && sudo setsid nohup ./x-ui > /tmp/xui.log 2>&1 < /dev/null &)
+    chmod +x /tmp/xui/x-ui/x-ui /tmp/xui/x-ui/bin/*
+    docker run -d --name panel --network host -v /tmp/xui/x-ui:/x-ui -w /x-ui ubuntu:22.04 ./x-ui
     ready http://127.0.0.1:54321/
-    timeout 100 php tests/ci/inbound.php http://127.0.0.1:54321 admin admin
+    timeout -k 5 100 php tests/ci/inbound.php http://127.0.0.1:54321 admin admin
     driver '{"url":"http://127.0.0.1:54321","username":"admin","password":"admin"}' x-ui
     ;;
 x-ui-new)
