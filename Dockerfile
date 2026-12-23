@@ -14,7 +14,9 @@ FROM php:8.3-fpm-bookworm
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx-light supervisor \
-    && install-php-extensions bcmath gd intl opcache pcntl pdo_mysql redis zip \
+    && install-php-extensions bcmath gd intl opcache pcntl pdo_mysql zip \
+    && apt-get install -y --no-install-recommends $PHPIZE_DEPS && yes '' | pecl install redis && docker-php-ext-enable redis \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS \
     && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default /usr/local/etc/php-fpm.d/*
 
 WORKDIR /app

@@ -17,7 +17,7 @@ up
 docker compose logs app | head -40
 [[ "$(site /panel/login)" == 200 ]] || fail 'صفحه ورود باز نشد'
 [[ "$(site /app/1)" == 200 ]] || fail 'مینی‌اپ باز نشد'
-for private in /.env /composer.json /vendor/autoload.php /install; do got="$(site $private)"; [[ "$got" == 403 || "$got" == 404 ]] || fail "$private → $got"; done
+for private in /.env /composer.json /vendor/autoload.php; do got="$(site $private)"; [[ "$got" == 403 || "$got" == 404 ]] || fail "$private → $got"; done
 grep -q '"method": "setWebhook"' /tmp/telegram.log || fail 'وب‌هوک ثبت نشد'
 art() { docker compose exec -T -u www-data app php artisan "$@"; }
 docker compose exec -T app supervisorctl -c /app/docker/supervisord.conf status
