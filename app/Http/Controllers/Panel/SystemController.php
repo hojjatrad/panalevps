@@ -120,7 +120,7 @@ final class SystemController extends Controller
         return Inertia::render('System/Updates', [
             'release' => $updates->check($request->boolean('fresh')), 'channel' => config('platform.update.channel'), 'signed' => trim((string) config('platform.update.public_key')) !== '',
             'history' => SystemUpdate::query()->latest('id')->limit(20)->get()->map(fn (SystemUpdate $u): array => ['id' => $u->id, 'from' => $u->from_version, 'to' => $u->to_version, 'status' => $u->status, 'log' => $u->log, 'date' => Jalali::format($u->created_at)])->all(),
-            'owner' => $this->admin()->isSuper(),
+            'owner' => $this->admin()->isSuper(), 'command' => UpdateService::command(),
         ]);
     }
 

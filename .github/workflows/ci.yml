@@ -8,7 +8,21 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+env:
+  COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
 jobs:
+  code:
+    name: Code style and PHPStan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'bcmath, gd, intl, zip', coverage: none }
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: bash .github/run.sh php vendor/bin/pint --test
+      - run: bash .github/run.sh php vendor/bin/phpstan analyse --memory-limit=3G --no-progress
+
   tests:
     name: PHP ${{ matrix.php }} / ${{ matrix.db }}
     runs-on: ubuntu-24.04
@@ -20,6 +34,7 @@ jobs:
           - { php: '8.3', db: sqlite }
           - { php: '8.4', db: sqlite }
           - { php: '8.3', db: 'mysql:8.0' }
+          - { php: '8.3', db: 'mysql:8.4' }
           - { php: '8.3', db: 'mariadb:10.6' }
     steps:
       - uses: actions/checkout@v5
@@ -28,10 +43,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_mysql, pdo_sqlite, xmlreader, xmlwriter, zip
           coverage: none
-      - name: Install packages
-        run: composer install --no-interaction --no-progress --prefer-dist
-        env:
-          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+      - run: composer install --no-interaction --no-progress --prefer-dist
       - name: Start database
         if: matrix.db != 'sqlite'
         run: |
@@ -39,3 +51,43 @@ jobs:
           for i in $(seq 1 60); do docker exec db sh -c 'mysqladmin ping -h127.0.0.1 -uroot -proot --silent || mariadb-admin ping -h127.0.0.1 -uroot -proot --silent' 2>/dev/null && break; sleep 2; done
           { echo DB_CONNECTION=mysql; echo DB_HOST=127.0.0.1; echo DB_PORT=3307; echo DB_DATABASE=panalevps_test; echo DB_USERNAME=root; echo DB_PASSWORD=root; } >> "$GITHUB_ENV"
       - run: bash .github/run.sh php vendor/bin/phpunit
+
+  package:
+    name: Install package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'bcmath, gd, intl, zip', coverage: none }
+      - run: bash .github/run.sh bash scripts/release.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: package, path: 'dist/*', retention-days: 5 }
+
+  vps:
+    name: VPS ${{ matrix.image }}
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['jrei/systemd-ubuntu:22.04', 'jrei/systemd-ubuntu:24.04', 'jrei/systemd-debian:12']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: package, path: dist }
+      - run: |
+          docker run -d --name vps --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v "$PWD:/src" ${{ matrix.image }}
+          for i in $(seq 1 30); do docker exec vps systemctl is-system-running 2>/dev/null | grep -q 'running\|degraded' && break; sleep 1; done
+      - run: bash .github/run.sh docker exec vps bash /src/tests/ci/vps.sh
+
+  docker:
+    name: Docker Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/run.sh bash tests/ci/docker.sh

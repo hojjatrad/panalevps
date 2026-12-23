@@ -30,7 +30,7 @@ final class SchemaSnapshot
     public function restore(): array
     {
         $now = self::read();
-        $changed = array_keys(array_filter($now, fn (array $sql, string $name): bool => ($this->tables[$name] ?? null) !== $sql, ARRAY_FILTER_USE_BOTH));
+        $changed = array_keys(array_filter($now, fn (array $sql, string $name): bool => self::shape($this->tables[$name] ?? []) !== self::shape($sql), ARRAY_FILTER_USE_BOTH));
         $missing = array_keys(array_diff_key($this->tables, $now));
         Schema::disableForeignKeyConstraints();
         try {
@@ -73,6 +73,18 @@ final class SchemaSnapshot
         }
 
         return $tables;
+    }
+
+    /**
+     * تعریف جدول برای مقایسه. MySQL 8 بعد از ساخت دوباره همان جدول، CHARACTER SET پیش‌فرض ستون‌ها را هم می‌نویسد؛
+     * این تفاوت نوشتاری است، نه تغییر ساختار.
+     *
+     * @param  list<string>  $statements
+     * @return list<string>
+     */
+    private static function shape(array $statements): array
+    {
+        return array_map(fn (string $sql): string => (string) preg_replace(['/ CHARACTER SET \w+/i', '/\s+/'], ['', ' '], $sql), $statements);
     }
 
     private static function migrationsTable(): string

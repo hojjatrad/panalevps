@@ -33,6 +33,15 @@ final class UpdateService
 
     public function __construct(private readonly BackupService $backups) {}
 
+    /**
+     * دستوری که مدیر باید روی سرور بزند، اگر برنامه نمی‌تواند خودش را عوض کند. در داکر، کد داخل ایمیج است و
+     * با اولین راه‌اندازی دوباره به نسخه قبلی برمی‌گردد.
+     */
+    public static function command(): ?string
+    {
+        return Environment::kind() === 'docker' ? 'git pull && docker compose up -d --build' : null;
+    }
+
     /** @return array{current:string, latest:?string, available:bool, notes:string, url:?string, published:?string, asset:?string, checksum:?string, signature:?string, error:?string} */
     public function check(bool $fresh = false): array
     {
@@ -139,6 +148,9 @@ final class UpdateService
     /** نصب از بسته ZIP (دانلودشده یا آپلودشده از پنل). */
     public function installFromFile(string $zip, ?string $expected = null): SystemUpdate
     {
+        if (($command = self::command()) !== null) {
+            throw new ShopException('در داکر، نسخه تازه با این دستور روی سرور نصب می‌شود: '.$command);
+        }
         $lock = Cache::lock('system-update', 1800);
         if (! $lock->get()) {
             throw new ShopException('یک به‌روزرسانی دیگر در حال اجراست.');

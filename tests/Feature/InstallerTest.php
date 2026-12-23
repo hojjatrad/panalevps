@@ -233,7 +233,7 @@ final class InstallerTest extends TestCase
         $info = $installer->database($good);
         $this->assertTrue($info['ours']);
         $this->assertGreaterThan(40, $info['tables']);
-        $this->assertStringContainsString('MariaDB', $info['version']);
+        $this->assertMatchesRegularExpression('/^(8|9|1\d)\.\d+/', $info['version']);
         $fresh = 'install_test_'.bin2hex(random_bytes(3));
         try {
             $this->assertSame(0, $installer->database([...$good, 'database' => $fresh])['tables'], 'اگر کاربر اجازه دارد، دیتابیس ساخته می‌شود');
