@@ -23,10 +23,10 @@ fi
 [[ -f public/assets/manifest.json ]] || { echo "فایل‌های پنل ساخته نشده‌اند (npm run build)." >&2; exit 1; }
 
 # فقط چیزهایی که برای اجرا لازم است
-cp -a app artisan bootstrap config database docs integrations lang modules routes composer.json composer.lock VERSION .env.example .htaccess README.md CHANGELOG.md docker docker-compose.yml "$stage/" 2>/dev/null || true
+cp -a app artisan bootstrap config database docs lang modules routes composer.json composer.lock VERSION .env.example .htaccess README.md CHANGELOG.md "$stage/"
 mkdir -p "$stage/resources" "$stage/scripts"
 cp -a resources/views resources/fonts "$stage/resources/"
-cp -a scripts/install.sh scripts/panalevps "$stage/scripts/" 2>/dev/null || true
+cp -a scripts/install.sh scripts/panalevps scripts/templates "$stage/scripts/"
 cp -a public "$stage/public"
 rm -rf "$stage/public/hot" "$stage/public/storage"
 find "$stage/bootstrap/cache" -type f ! -name .gitignore -delete
@@ -44,6 +44,8 @@ composer install --working-dir="$stage" --no-dev --classmap-authoritative --no-i
 (cd "$stage" && php artisan package:discover --ansi >/dev/null)
 (cd "$stage" && php artisan panel:doctor --package)
 rm -f "$stage/bootstrap/cache/config.php" "$stage"/bootstrap/cache/routes-*.php
+# دستورهای بالا در storage فایل موقت می‌سازند؛ مثلاً وضعیت Redis همین سیستم نباید به سرور مشتری برود
+find "$stage/storage" -type f ! -name .gitignore ! -name .htaccess -delete
 
 # mPDF حدود ۹۰ مگابایت فونت دارد که هیچ‌کدام استفاده نمی‌شود؛ فاکتور فارسی با وزیرمتن ساخته می‌شود
 rm -rf "$stage/vendor/mpdf/mpdf/ttfonts"

@@ -55,7 +55,7 @@ final class BackupService
         File::ensureDirectoryExists(self::directory(), 0750);
         $work = storage_path('app/tmp/backup-'.Str::lower(Str::random(10)));
         File::ensureDirectoryExists($work.'/tables', 0750);
-        $name = 'backup-'.Jalali::format(now(), 'Y-m-d-Hi').'-'.Str::lower(Str::random(6)).'.zip';
+        $name = 'backup-'.Fa::en(Jalali::format(now(), 'Y-m-d-Hi')).'-'.Str::lower(Str::random(6)).'.zip';
         $target = self::directory().'/'.$name;
         try {
             $counts = $this->dump($work.'/tables');

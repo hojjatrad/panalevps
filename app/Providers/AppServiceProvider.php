@@ -17,6 +17,7 @@ use App\Payments\GatewayRegistry;
 use App\Services\ActivityLogger;
 use App\Services\Integrations\WebhookDispatcher;
 use App\Services\System\QueueDrainer;
+use App\Services\System\QueueGuard;
 use App\Telegram\Api\HttpTransport;
 use App\Telegram\Api\Transport;
 use App\Telegram\BotRouter;
@@ -57,6 +58,7 @@ class AppServiceProvider extends ServiceProvider
         GrowthEvents::register($hooks);
         WebhookDispatcher::register($hooks);
         QueueDrainer::register($this->app);
+        QueueGuard::register($this->app);
         $this->app->make(ResourceRegistry::class)->register(...config('resources', []));
         // پشت Cloudflare یا پروکسی، آی‌پی واقعی کاربر از سرآیندها خوانده می‌شود. از config خوانده می‌شود چون env پس از config:cache خالی است
         TrustProxies::at(TrustedProxies::resolve((string) config('platform.trusted_proxies')));

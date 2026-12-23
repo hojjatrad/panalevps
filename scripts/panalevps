@@ -13,8 +13,20 @@ green() { printf '\033[32m%s\033[0m\n' "$*"; }
 red() { printf '\033[31m%s\033[0m\n' "$*"; }
 artisan() { (cd "$APP" && runuser -u "$USER_NAME" -- env HOME="$APP" "$PHP" artisan "$@"); }
 save() { sed -i "s#^$1=.*#$1=$2#" "$CONF"; }
-confirm() { local answer; read -rp "$1 (بنویسید بله): " answer < /dev/tty; [[ "$answer" == بله || "$answer" == yes ]]; }
-workers() { supervisorctl "$1" 'panalevps-telegram:*' 'panalevps-jobs:*' > /dev/null; }
+confirm() { local answer; [[ -n "${ASSUME_YES:-}" ]] && return; read -rp "$1 (بنویسید بله): " answer < /dev/tty; [[ "$answer" == بله || "$answer" == yes ]]; }
+
+# کارگری که درست هنگام روشن شدن سیگنال توقف بگیرد، آن را گم می‌کند؛ پس تا وقتی خاموش نشده هر ۳ ثانیه دوباره فرستاده می‌شود.
+# کارگری که مشغول است اول همان کار را تمام می‌کند.
+workers() {
+    local job tick=0
+    supervisorctl "$1" 'panalevps-telegram:*' 'panalevps-jobs:*' > /dev/null &
+    job=$!
+    while kill -0 "$job" 2> /dev/null; do
+        sleep 0.25; tick=$((tick + 1))
+        [[ "$1" != stop ]] || (( tick % 12 )) || pkill -TERM -u "$USER_NAME" -f 'artisan queue:work' || true
+    done
+    wait "$job"
+}
 
 usage() {
     cat <<TXT
@@ -30,6 +42,9 @@ usage() {
   domain <دامنه>      عوض کردن دامنه، SSL و وب‌هوک ربات‌ها
   ssl                 گرفتن یا تمدید گواهی SSL
   uninstall           حذف کامل پنل از سرور
+  artisan <...>       اجرای دستورهای خود برنامه
+
+برای رد شدن از پرسش تأیید: ASSUME_YES=1 panalevps restore ...
 TXT
 }
 
@@ -44,9 +59,9 @@ status() {
 }
 
 restart() {
-    artisan queue:restart > /dev/null
+    workers stop || true
     systemctl restart "php$PHP_VERSION-fpm"
-    supervisorctl reread > /dev/null; supervisorctl update > /dev/null; workers restart || true
+    supervisorctl reread > /dev/null; supervisorctl update > /dev/null; workers start || true
     nginx -t -q && systemctl reload nginx
     green '✔ همه سرویس‌ها دوباره راه افتادند.'
 }
@@ -62,7 +77,8 @@ logs() {
 }
 
 update() {
-    artisan panel:update "$@"
+    workers stop || true
+    artisan panel:update "$@" || { workers start || true; exit 1; }
     install -m 755 "$APP/scripts/panalevps" /usr/local/bin/panalevps
     restart
 }
@@ -80,13 +96,15 @@ restore() {
     confirm 'همه داده‌های فعلی با این بکاپ جایگزین می‌شود. ادامه؟' || exit 0
     local copy="$APP/storage/app/tmp/restore-$$.zip"
     install -m 600 -o "$USER_NAME" -g "$USER_NAME" "$1" "$copy"
-    artisan panel:restore "$copy" || { rm -f "$copy"; exit 1; }
+    workers stop || true
+    artisan panel:restore "$copy" || { rm -f "$copy"; workers start || true; exit 1; }
     rm -f "$copy"
+    artisan panel:webhooks || true
     restart
 }
 
 certificate() {
-    certbot certonly --webroot -w "$APP/public" -d "$DOMAIN" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --keep-until-expiring --deploy-hook 'systemctl reload nginx'
+    certbot certonly --webroot -w "$ACME" -d "$DOMAIN" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --keep-until-expiring --deploy-hook 'systemctl reload nginx'
     local cert="/etc/letsencrypt/live/$DOMAIN/fullchain.pem" key="/etc/letsencrypt/live/$DOMAIN/privkey.pem"
     sed -i "s#ssl_certificate .*#ssl_certificate $cert;#; s#ssl_certificate_key .*#ssl_certificate_key $key;#" "$SITE"
     save CERT "$cert"; save KEY "$key"
@@ -116,7 +134,7 @@ uninstall() {
     supervisorctl reread > /dev/null || true; supervisorctl update > /dev/null || true
     systemctl reload nginx || true; systemctl restart "php$PHP_VERSION-fpm" || true
     mysql -e "drop database if exists \`$DB_NAME\`; drop user if exists '$DB_NAME'@'localhost';"
-    rm -rf "$APP" /etc/panalevps /usr/local/bin/panalevps
+    rm -rf "$APP" "$ACME" /etc/panalevps /usr/local/bin/panalevps
     userdel "$USER_NAME" 2> /dev/null || true
     green '✔ حذف شد. آخرین بکاپ در /root مانده است.'
 }

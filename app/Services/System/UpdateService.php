@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\System;
 
+use App\Core\Environment\Environment;
 use App\Core\Modules\ModuleManager;
 use App\Core\Support\Version;
 use App\Exceptions\ShopException;
@@ -16,6 +17,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use phpseclib3\Crypt\EC;
 use phpseclib3\Crypt\PublicKeyLoader;
+use RuntimeException;
+use Symfony\Component\Process\Exception\RuntimeException as ProcessException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
@@ -142,7 +146,10 @@ final class UpdateService
         $temp = storage_path('app/tmp/update-'.Str::lower(Str::random(10)));
         $rollback = storage_path('app/rollback-'.date('YmdHis'));
         $update = null;
+        $schema = null;
+        $migrating = false;
         $log = [];
+        $this->sweep();
         try {
             File::ensureDirectoryExists($temp, 0750);
             ModuleManager::extract($zip, $temp);
@@ -159,22 +166,27 @@ final class UpdateService
                 throw new ShopException('این نسخه به PHP '.$required.' نیاز دارد؛ نسخه این سرور '.PHP_VERSION.' است.');
             }
             $this->assertWritable($root);
+            // اول حالت تعمیر، بعد بکاپ؛ تا اگر نسخه تازه شکست خورد، سفارشی که در این فاصله ثبت شده از دست نرود
+            Artisan::call('down', ['--retry' => 15]);
             $backup = $this->backups->create('before_update', '');
             $update = SystemUpdate::query()->create(['from_version' => (string) config('platform.version'), 'to_version' => $version, 'status' => 'running', 'backup_file' => $backup->file]);
+            $schema = SchemaSnapshot::take();
             $log[] = 'بکاپ ساخته شد: '.$backup->file;
-            Artisan::call('down', ['--retry' => 15]);
             $log[] = $this->swap($root, $rollback).' فایل جایگزین شد';
-            Artisan::call('optimize:clear');
-            Artisan::call('migrate', ['--force' => true]);
-            $log[] = trim(Artisan::output());
+            $this->refresh();
+            $migrating = true;
+            $log[] = $this->migrate();
             $this->finish($update, 'done', $log);
         } catch (Throwable $e) {
             $log[] = 'خطا: '.$e->getMessage();
             if (is_dir($rollback)) {
                 $this->undo($rollback);
+                $this->refresh();
                 $log[] = 'فایل‌های نسخه قبلی برگشت';
-                if ($update?->backup_file !== null && str_contains(implode("\n", $log), 'جایگزین شد')) {
+                if ($update?->backup_file !== null && $migrating) {
                     try {
+                        $changed = $schema?->restore() ?? [];
+                        $changed !== [] && $log[] = 'ساختار '.count($changed).' جدول به شکل قبل برگشت';
                         $this->backups->restore(BackupService::directory().'/'.$update->backup_file, '', false);
                         $log[] = 'دیتابیس به وضعیت قبل برگشت';
                     } catch (Throwable $inner) {
@@ -184,7 +196,7 @@ final class UpdateService
                 }
             }
             $update !== null && $this->finish($update, 'failed', $log);
-            throw $e instanceof ShopException ? $e : new ShopException('به‌روزرسانی کامل نشد و نسخه قبلی برگشت. خطا: '.Str::limit($e->getMessage(), 250), 0, $e);
+            throw $e instanceof ShopException ? $e : new ShopException('به‌روزرسانی کامل نشد و نسخه قبلی برگشت. خطا: '.Str::limit($e->getMessage(), 450), 0, $e);
         } finally {
             Artisan::call('up');
             File::deleteDirectory($temp);
@@ -194,6 +206,50 @@ final class UpdateService
         }
 
         return $update;
+    }
+
+    /** باقی‌مانده به‌روزرسانی نیمه‌کاره قبلی (مثلاً قطع برق سرور) فضای دیسک را نگیرد. */
+    private function sweep(): void
+    {
+        foreach ([...(glob(storage_path('app/rollback-*'), GLOB_ONLYDIR) ?: []), ...(glob(storage_path('app/tmp/update-*'), GLOB_ONLYDIR) ?: [])] as $old) {
+            filemtime($old) < time() - 3600 && File::deleteDirectory($old);
+        }
+    }
+
+    /** کد تازه همان لحظه دیده شود: کش برنامه و OPcache خالی و کارگرهای دائمی صف دوباره اجرا می‌شوند. */
+    private function refresh(): void
+    {
+        clearstatcache(true);
+        Artisan::call('optimize:clear');
+        function_exists('opcache_reset') && @opcache_reset();
+        Artisan::call('queue:restart');
+    }
+
+    /**
+     * migration با کد نسخه تازه در یک پردازه جدا اجرا می‌شود، چون کلاس‌های نسخه قبلی هنوز در حافظه این پردازه هستند.
+     * روی هاستی که proc_open بسته است، در همین پردازه انجام می‌شود.
+     */
+    private function migrate(): string
+    {
+        $php = function_exists('proc_open') ? Environment::phpBinary() : '';
+        if ($php !== '') {
+            try {
+                $process = new Process([$php, base_path('artisan'), 'migrate', '--force', '--no-ansi'], base_path(), null, null, 900);
+                $process->run();
+                if ($process->isSuccessful()) {
+                    return trim($process->getOutput());
+                }
+                $output = trim($process->getErrorOutput()."\n".$process->getOutput());
+                if ($process->getExitCode() !== 127 && $process->getExitCode() !== 126) {
+                    throw new RuntimeException('ساخت جدول‌های نسخه تازه ناموفق بود: '.Str::limit($output, 400));
+                }
+            } catch (ProcessException $e) {
+                report($e); // اجرای پردازه جدا ممکن نبود؛ پایین در همین پردازه انجام می‌شود
+            }
+        }
+        Artisan::call('migrate', ['--force' => true]);
+
+        return trim(Artisan::output());
     }
 
     /** @param list<string> $log */
@@ -264,19 +320,24 @@ final class UpdateService
 
     private function undo(string $rollback): void
     {
+        // نسخه خراب اول کنار می‌رود و بعد پاک می‌شود؛ پاک کردن vendor طول می‌کشد و سایت نباید در آن فاصله بی‌فایل بماند
+        $trash = $rollback.'-trash';
+        File::ensureDirectoryExists($trash.'/modules', 0750);
         foreach (array_diff(scandir($rollback) ?: [], ['.', '..']) as $name) {
             if ($name === 'modules') {
                 foreach (File::directories($rollback.'/modules') as $directory) {
-                    File::deleteDirectory(base_path('modules/'.basename($directory)));
-                    rename($directory, base_path('modules/'.basename($directory)));
+                    $target = base_path('modules/'.basename($directory));
+                    is_dir($target) && rename($target, $trash.'/modules/'.basename($directory));
+                    rename($directory, $target);
                 }
 
                 continue;
             }
             $target = base_path($name);
-            is_link($target) || is_file($target) ? @unlink($target) : File::deleteDirectory($target);
+            (is_link($target) || file_exists($target)) && rename($target, $trash.'/'.$name);
             rename($rollback.'/'.$name, $target);
         }
+        File::deleteDirectory($trash);
     }
 
     private function kept(string $name): bool

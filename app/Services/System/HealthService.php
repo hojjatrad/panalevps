@@ -23,6 +23,12 @@ final class HealthService
         Cache::put('heartbeat:'.$name, time(), 86400);
     }
 
+    /** هر دقیقه یک کار آزمایشی به صف می‌رود؛ اگر چند دقیقه اجرا نشده باشد، کارگرها از کار افتاده‌اند. */
+    public static function queueStalled(): bool
+    {
+        return (int) Cache::get('heartbeat:queue') < time() - 180;
+    }
+
     /** @return list<array{key:string,label:string,status:string,value:string,hint:string}> */
     public function checks(): array
     {

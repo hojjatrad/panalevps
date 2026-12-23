@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Core\Environment\Environment;
 use App\Exceptions\ApiException;
 use App\Exceptions\ShopException;
 use App\Http\Middleware\ClientApi;
@@ -39,6 +40,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport([ShopException::class]);
+        $exceptions->report(function (Throwable $e): void {
+            Environment::noticeFailure($e);
+        });
         $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || ($request->expectsJson() && ! $request->header('X-Inertia')));
 
         // خطای قابل فهم (موجودی ناکافی، پنل قطع و …) به‌جای صفحه خطا، پیام بالای همان صفحه می‌شود

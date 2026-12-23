@@ -1,21 +1,5 @@
 #!/usr/bin/env bash
-# نصب خودکار پنل فروش روی سرور: Ubuntu 22.04 / 24.04 و Debian 12 / 13
-#
-#   bash <(curl -fsSL https://raw.githubusercontent.com/hojjatrad/panalevps/main/scripts/install.sh)
-#
-# نصب بدون پرسش:
-#   install.sh --domain shop.example.com --admin admin --telegram 123456789 --token 123:ABC --yes
-#
-# گزینه‌ها:
-#   --domain D        دامنه یا ساب‌دامنه‌ای که به همین سرور اشاره می‌کند
-#   --port P          پورت HTTPS: 443 یا 8443 یا 88؛ تلگرام پورت دیگری را قبول نمی‌کند (پیش‌فرض 443، و اگر اشغال باشد 8443)
-#   --cert F --key F  گواهی SSL آماده؛ بدون آن از Let's Encrypt گرفته می‌شود
-#   --email E         ایمیل برای هشدار انقضای SSL
-#   --brand N         نام فروشگاه
-#   --admin U         نام کاربری مدیر کل      --password P   رمز (خالی = تصادفی)
-#   --telegram ID     آیدی عددی تلگرام مدیر   --token T      توکن ربات
-#   --version V       نسخه مشخص؛ مثل 1.2.0    --package F    نصب از فایل ZIP همین سرور
-#   --yes             بدون پرسش
+# نصب خودکار پنل فروش روی سرور؛ راهنما: install.sh --help یا docs/install-vps.md
 set -Eeuo pipefail
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 
@@ -25,7 +9,7 @@ CONF=/etc/panalevps
 USER_NAME=panalevps
 DB_NAME=panalevps
 PHP_VERSION=8.3
-DOMAIN='' PORT='' CERT='' KEY='' EMAIL='' BRAND='' ADMIN='' PASSWORD='' TELEGRAM='' TOKEN='' VERSION='' PACKAGE='' YES='' PROXIED=''
+DOMAIN='' PORT='' CERT='' KEY='' EMAIL='' BRAND='' ADMIN='' PASSWORD='' TELEGRAM='' TOKEN='' VERSION='' PACKAGE='' YES='' PROXIED='' TG_API='' TG_PROXY=''
 
 red() { printf '\033[31m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -34,12 +18,36 @@ step() { printf '\n\033[1;36m▶ %s\033[0m\n' "$*"; }
 die() { red "✘ $*"; exit 1; }
 trap 'red "✘ نصب در خط $LINENO متوقف شد. گزارش کامل: /var/log/panalevps-install.log"' ERR
 
+usage() {
+    cat <<'TXT'
+نصب خودکار پنل فروش روی سرور: Ubuntu 22.04 / 24.04 و Debian 12 / 13
+
+  bash <(curl -fsSL https://raw.githubusercontent.com/hojjatrad/panalevps/main/scripts/install.sh)
+
+نصب بدون پرسش:
+  install.sh --domain shop.example.com --admin admin --telegram 123456789 --token 123:ABC --yes
+
+گزینه‌ها:
+  --domain D        دامنه یا ساب‌دامنه‌ای که به همین سرور اشاره می‌کند
+  --port P          پورت HTTPS: 443 یا 8443 یا 88؛ تلگرام پورت دیگری را قبول نمی‌کند (پیش‌فرض 443، و اگر اشغال باشد 8443)
+  --cert F --key F  گواهی SSL آماده؛ بدون آن از Let's Encrypt گرفته می‌شود
+  --email E         ایمیل برای هشدار انقضای SSL
+  --brand N         نام فروشگاه
+  --admin U         نام کاربری مدیر کل      --password P   رمز (خالی = تصادفی)
+  --telegram ID     آیدی عددی تلگرام مدیر   --token T      توکن ربات
+  --version V       نسخه مشخص؛ مثل 1.2.0    --package F    نصب از فایل ZIP همین سرور
+  --telegram-api U  آدرس Local Bot API     --telegram-proxy U  پروکسی اتصال به تلگرام، برای سرور داخل ایران
+  --yes             بدون پرسش
+TXT
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --domain) DOMAIN="$2"; shift 2 ;; --port) PORT="$2"; shift 2 ;; --cert) CERT="$2"; shift 2 ;; --key) KEY="$2"; shift 2 ;; --email) EMAIL="$2"; shift 2 ;;
         --brand) BRAND="$2"; shift 2 ;; --admin) ADMIN="$2"; shift 2 ;; --password) PASSWORD="$2"; shift 2 ;; --telegram) TELEGRAM="$2"; shift 2 ;; --token) TOKEN="$2"; shift 2 ;;
         --version) VERSION="${2#v}"; shift 2 ;; --package) PACKAGE="$2"; shift 2 ;; --yes | -y) YES=1; shift ;;
-        -h | --help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --telegram-api) TG_API="$2"; shift 2 ;; --telegram-proxy) TG_PROXY="$2"; shift 2 ;;
+        -h | --help) usage; exit 0 ;;
         *) die "گزینه ناشناخته: $1" ;;
     esac
 done
@@ -63,8 +71,8 @@ case "$ID:$VERSION_ID" in
     *) die "سیستم‌عامل $PRETTY_NAME پشتیبانی نمی‌شود. Ubuntu 22.04 یا 24.04 یا Debian 12 لازم است." ;;
 esac
 [[ -f "$APP/storage/app/installed.lock" ]] && die 'پنل روی این سرور نصب است. برای مدیریت، دستور panalevps را اجرا کنید.'
+touch /var/log/panalevps-install.log; chmod 600 /var/log/panalevps-install.log
 exec > >(tee -a /var/log/panalevps-install.log) 2>&1
-chmod 600 /var/log/panalevps-install.log
 
 green 'نصب پنل فروش اشتراک VPN'
 ask DOMAIN 'دامنه یا ساب‌دامنه (مثل shop.example.com)'
@@ -117,6 +125,7 @@ fi
 P="php$PHP_VERSION"
 apt-get install -y -qq nginx mariadb-server redis-server supervisor certbot cron "$P-fpm" "$P-cli" "$P-mysql" "$P-curl" "$P-mbstring" "$P-xml" "$P-zip" "$P-gd" "$P-bcmath" "$P-intl" "$P-redis" > /dev/null
 systemctl enable --now mariadb redis-server supervisor cron nginx > /dev/null 2>&1 || true
+for _ in $(seq 1 20); do [[ "$(redis-cli ping 2> /dev/null || true)" == PONG ]] && break; sleep 0.5; done
 green '✔ Nginx، PHP، MariaDB، Redis و Supervisor نصب شد.'
 
 step 'دریافت برنامه'
@@ -180,7 +189,8 @@ php_admin_value[opcache.revalidate_freq] = 2
 INI
 systemctl restart "php$PHP_VERSION-fpm"
 
-webroot="$APP/public"
+ACME=/var/lib/panalevps/acme
+mkdir -p "$ACME"; chmod 755 /var/lib/panalevps "$ACME"
 site=/etc/nginx/sites-available/panalevps.conf
 # اول فقط پورت 80 باز می‌شود تا گواهی گرفته شود، بعد سایت اصلی با SSL می‌آید
 write_site() {
@@ -192,15 +202,17 @@ server {
     listen 80;
     listen [::]:80;
     server_name $DOMAIN;
-    root $webroot;
-    location ^~ /.well-known/acme-challenge/ { default_type text/plain; try_files \$uri =404; }
+    location ^~ /.well-known/acme-challenge/ { root $ACME; default_type text/plain; try_files \$uri =404; }
     location / { return 301 https://\$host$([[ "$PORT" == 443 ]] || echo ":$PORT")\$request_uri; }
 }
 NGINX
         fi
         if [[ -n "$CERT" ]]; then
-            sed -e "s#listen __PORT__;#listen $PORT ssl http2;#" -e "s#listen \[::\]:__PORT__;#listen [::]:$PORT ssl http2;#" -e "s#__DOMAIN__#$DOMAIN#" -e "s#__ROOT__#$APP#" -e "s#__SOCKET__#$SOCKET#" \
-                -e "s#^    server_tokens off;#    server_tokens off;\n    ssl_certificate $CERT;\n    ssl_certificate_key $KEY;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_session_cache shared:panalevps:10m;\n    ssl_session_timeout 1d;#" "$template"
+            # از Nginx 1.25.1 به بعد http2 دستور جدا دارد
+            local listen='ssl http2' http2=''
+            if printf '1.25.1\n%s\n' "$(nginx -v 2>&1 | grep -o '[0-9.]*$')" | sort -CV; then listen='ssl'; http2='\n    http2 on;'; fi
+            sed -e "s#listen __PORT__;#listen $PORT $listen;#" -e "s#listen \[::\]:__PORT__;#listen [::]:$PORT $listen;#" -e "s#__DOMAIN__#$DOMAIN#" -e "s#__ROOT__#$APP#" -e "s#__SOCKET__#$SOCKET#" -e "s#__ACME__#$ACME#" \
+                -e "s#^    server_tokens off;#    server_tokens off;$http2\n    ssl_certificate $CERT;\n    ssl_certificate_key $KEY;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_session_cache shared:panalevps:10m;\n    ssl_session_timeout 1d;#" "$template"
         fi
     } > "$site"
     # روی سروری که IPv6 خاموش است، گوش دادن به [::] خطا می‌دهد
@@ -212,7 +224,7 @@ NGINX
 if [[ -z "$CERT" ]]; then
     write_site
     step 'گرفتن SSL از Let’s Encrypt'
-    if certbot certonly --webroot -w "$webroot" -d "$DOMAIN" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --deploy-hook 'systemctl reload nginx'; then
+    if certbot certonly --webroot -w "$ACME" -d "$DOMAIN" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --deploy-hook 'systemctl reload nginx'; then
         CERT="/etc/letsencrypt/live/$DOMAIN/fullchain.pem"; KEY="/etc/letsencrypt/live/$DOMAIN/privkey.pem"
         systemctl enable --now certbot.timer > /dev/null 2>&1 || true
         green '✔ گواهی SSL گرفته شد و خودکار تمدید می‌شود.'
@@ -233,7 +245,7 @@ PASSWORD="${PASSWORD:-$(secret 16)}"
 as_app() { runuser -u "$USER_NAME" -- env HOME="$APP" "$@"; }
 export INSTALL_DB_PASSWORD="$DB_PASSWORD" INSTALL_ADMIN_PASSWORD="$PASSWORD" INSTALL_BOT_TOKEN="$TOKEN"
 cd "$APP"
-as_app "php$PHP_VERSION" artisan panel:install --no-interaction --url="$URL" --brand="$BRAND" --db-host=localhost --db-name="$DB_NAME" --db-user="$DB_NAME" --admin="$ADMIN" ${TELEGRAM:+--telegram="$TELEGRAM"} ${PROXIED:+--proxied} --worker=supervisor
+as_app "php$PHP_VERSION" artisan panel:install --no-interaction --url="$URL" --brand="$BRAND" --db-host=localhost --db-name="$DB_NAME" --db-user="$DB_NAME" --admin="$ADMIN" ${TELEGRAM:+--telegram="$TELEGRAM"} ${PROXIED:+--proxied} ${TG_API:+--api-base="$TG_API"} ${TG_PROXY:+--proxy="$TG_PROXY"} --worker=supervisor
 unset INSTALL_DB_PASSWORD INSTALL_ADMIN_PASSWORD INSTALL_BOT_TOKEN
 
 step 'صف و کارهای دوره‌ای'
@@ -283,6 +295,7 @@ DB_NAME=$DB_NAME
 CERT=$CERT
 KEY=$KEY
 EMAIL=$EMAIL
+ACME=$ACME
 INI
 chmod 600 "$CONF/panel.conf"
 install -m 755 "$APP/scripts/panalevps" /usr/local/bin/panalevps
