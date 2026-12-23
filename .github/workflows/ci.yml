@@ -91,3 +91,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: bash .github/run.sh bash tests/ci/docker.sh
+
+  woocommerce:
+    name: WooCommerce with real Marzban
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'bcmath, gd, intl, mysqli, pdo_sqlite, zip', coverage: none, tools: wp-cli }
+      - run: composer install --no-interaction --no-progress --prefer-dist --no-dev
+      - run: bash .github/run.sh bash tests/ci/woocommerce.sh
