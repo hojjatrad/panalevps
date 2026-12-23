@@ -43,7 +43,7 @@ ln -s "$root/integrations/woocommerce/panalevps-woocommerce" /tmp/wp/wp-content/
 nohup "${WP[@]}" server --host=127.0.0.1 --port=8200 > /tmp/wp.log 2>&1 &
 sleep 2
 "${WP[@]}" core version; "${WP[@]}" plugin get woocommerce --field=version
-"${WP[@]}" plugin list 2>&1 | tail -8; ls -la /tmp/wp/wp-content/plugins/ /tmp/wp/wp-content/plugins/panalevps-woocommerce/; "${WP[@]}" eval 'var_dump( class_exists( "WooCommerce" ), class_exists( "Panalevps_Api" ), did_action( "plugins_loaded" ), get_option( "active_plugins" ), wp_get_active_and_valid_plugins() );'
+set +e; "${WP[@]}" plugin activate panalevps-woocommerce --debug 2>&1 | grep -v bootstrap | tail -12 | cut -c1-300; echo "کد خروج: ${PIPESTATUS[0]}"; "${WP[@]}" eval 'echo wp_json_encode( array( WP_PLUGIN_DIR, file_exists( WP_PLUGIN_DIR . "/panalevps-woocommerce/panalevps-woocommerce.php" ), array_keys( get_plugins() ) ) ), "\n"; $r = activate_plugin( "panalevps-woocommerce/panalevps-woocommerce.php" ); echo "نتیجه: ", wp_json_encode( $r ), " ", is_wp_error( $r ) ? $r->get_error_message() : "", "\n", wp_json_encode( get_option( "active_plugins" ) ), "\n";' 2>&1 | tail -12 | cut -c1-600; echo "کد خروج: ${PIPESTATUS[0]}"; exit 1
 "${WP[@]}" eval-file tests/ci/woocommerce.php
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8200/?rest_route=/panalevps/v1/webhook')" == 403 ]] && echo '✔ وب‌هوک بدون امضا از بیرون هم رد شد'
 # وب‌هوک واقعی خود برنامه باید به وردپرس رسیده باشد
