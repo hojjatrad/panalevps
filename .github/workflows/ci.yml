@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} / ${{ matrix.db }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.3', db: sqlite }
+          - { php: '8.4', db: sqlite }
+          - { php: '8.3', db: 'mysql:8.0' }
+          - { php: '8.3', db: 'mariadb:10.6' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_mysql, pdo_sqlite, xmlreader, xmlwriter, zip
+          coverage: none
+      - name: Install packages
+        run: composer install --no-interaction --no-progress --prefer-dist
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+      - name: Start database
+        if: matrix.db != 'sqlite'
+        run: |
+          docker run -d --name db -p 3307:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=panalevps_test ${{ matrix.db }}
+          for i in $(seq 1 60); do docker exec db sh -c 'mysqladmin ping -h127.0.0.1 -uroot -proot --silent || mariadb-admin ping -h127.0.0.1 -uroot -proot --silent' 2>/dev/null && break; sleep 2; done
+          { echo DB_CONNECTION=mysql; echo DB_HOST=127.0.0.1; echo DB_PORT=3307; echo DB_DATABASE=panalevps_test; echo DB_USERNAME=root; echo DB_PASSWORD=root; } >> "$GITHUB_ENV"
+      - run: php vendor/bin/phpunit
