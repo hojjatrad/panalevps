@@ -127,11 +127,11 @@ hiddify)
     printf "SQLALCHEMY_DATABASE_URI='mysql+mysqldb://root:root@127.0.0.1:3309/hiddify?charset=utf8mb4'\nREDIS_URI_MAIN='redis://127.0.0.1:6399/0'\nREDIS_URI_SSH='redis://127.0.0.1:6399/1'\n" >> "$HIDDIFY_CFG_PATH"
     grep -q '^STDOUT_LOG_LEVEL' "$HIDDIFY_CFG_PATH" || echo "STDOUT_LOG_LEVEL='WARNING'" >> "$HIDDIFY_CFG_PATH"
     for _ in $(seq 1 60); do docker exec hdb healthcheck.sh --connect --innodb_initialized > /dev/null 2>&1 && break; sleep 2; done
-    cd /tmp/hp; /tmp/hv/bin/hiddifypanel init-db 2>&1 | tail -15 | cut -c1-300; cd - > /dev/null
+    cd /tmp/hp; timeout 200 /tmp/hv/bin/hiddifypanel init-db 2>&1 | tail -15 | cut -c1-300; cd - > /dev/null
     sql() { docker exec hdb mariadb -uroot -proot hiddify -Nse "$1"; }
     admin="$(sql "select value from str_config where \`key\`='proxy_path_admin' limit 1")"; client="$(sql "select value from str_config where \`key\`='proxy_path_client' limit 1")"; uuid="$(sql 'select uuid from admin_user order by id limit 1')"
     echo "مسیر مدیر ${#admin} نویسه، مسیر کاربر ${#client} نویسه، کلید ${#uuid} نویسه"
-    (cd /tmp/hp && nohup /tmp/hv/bin/hiddifypanel run --host 127.0.0.1 --port 9000 > /tmp/xui.log 2>&1 < /dev/null &)
+    (cd /tmp/hp; exec /tmp/hv/bin/hiddifypanel run --host 127.0.0.1 --port 9000) > /tmp/xui.log 2>&1 < /dev/null &
     ready "http://127.0.0.1:9000/$admin/api/v2/panel/ping/"
     curl -s -H "Hiddify-API-Key: $uuid" "http://127.0.0.1:9000/$admin/api/v2/admin/me/" | cut -c1-300; echo
     EMPTY_SUB=1 driver "{\"url\":\"http://127.0.0.1:9000/$admin/\",\"api_key\":\"$uuid\",\"options\":{\"user_base\":\"http://127.0.0.1:9000/$client\"}}" hiddify

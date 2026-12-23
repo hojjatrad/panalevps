@@ -30,4 +30,4 @@ jobs:
       - run: composer install --no-interaction --no-progress --prefer-dist --no-dev
         env:
           COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
-      - run: bash .github/run.sh bash tests/ci/panels.sh ${{ matrix.panel }}
+      - run: bash .github/run.sh timeout -k 10 700 bash tests/ci/panels.sh ${{ matrix.panel }}
