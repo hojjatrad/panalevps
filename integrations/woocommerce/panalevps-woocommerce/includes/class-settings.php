@@ -57,7 +57,7 @@ final class Panalevps_Settings {
 			array(
 				'title' => 'اتصال به پنل',
 				'type'  => 'title',
-				'desc'  => 'در پنل فروش، بخش «کلیدهای API» یک کلید با اجازه «فروش از راه سایت» بسازید و اینجا بگذارید.',
+				'desc'  => 'در پنل فروش، بخش «کلیدهای API» یک کلید با اجازه «فروش از راه API» بسازید و اینجا بگذارید.',
 				'id'    => 'panalevps_connection',
 			),
 			array(
@@ -82,7 +82,7 @@ final class Panalevps_Settings {
 				'css'               => 'min-width:350px;direction:ltr;text-align:left',
 				'autoload'          => false,
 				'custom_attributes' => array( 'autocomplete' => 'new-password' ),
-				'desc'              => '<br>اختیاری. در پنل، بخش «وب‌هوک‌ها» این آدرس را با رویدادهای «تحویل سفارش» و «بازگشت وجه» اضافه کنید تا نتیجه فوری برسد:<br><code style="direction:ltr;display:inline-block">' . esc_html( rest_url( 'panalevps/v1/webhook' ) ) . '</code>',
+				'desc'              => '<br>اختیاری. در پنل، بخش «وب‌هوک‌های خروجی» این آدرس را با رویدادهای «تحویل سفارش» و «بازگشت وجه» اضافه کنید تا نتیجه فوری برسد:<br><code style="direction:ltr;display:inline-block">' . esc_html( rest_url( 'panalevps/v1/webhook' ) ) . '</code>',
 			),
 			array(
 				'title'   => 'تکمیل خودکار سفارش',

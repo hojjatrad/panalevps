@@ -1,0 +1,30 @@
+# درایورهای VPN روی نرم‌افزار واقعی؛ وقتی کد درایورها عوض شود، هر هفته، یا دستی
+name: VPN panels
+on:
+  push:
+    paths: ['modules/Panel*/**', 'app/Vpn/**', 'tests/ci/panels.*', 'tests/ci/ssh.sh', 'tests/ci/inbound.php', '.github/workflows/panels.yml']
+  schedule:
+    - cron: '20 3 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: panels-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  panel:
+    name: ${{ matrix.panel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        panel: [marzban, marzneshin, pasarguard, remnawave-2, remnawave-3, 3x-ui, x-ui, wg-easy-14, wg-easy-15, outline, ssh]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'bcmath, gd, intl, pdo_sqlite, zip', coverage: none }
+      - run: composer install --no-interaction --no-progress --prefer-dist --no-dev
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+      - run: bash .github/run.sh bash tests/ci/panels.sh ${{ matrix.panel }}

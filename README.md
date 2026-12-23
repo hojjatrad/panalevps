@@ -1,58 +1,57 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<div dir="rtl">
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+# پنل فروش اشتراک VPN
 
-## About Laravel
+ربات تلگرامی فروش اشتراک VPN با پنل مدیریت وب، پنل نمایندگان، مینی‌اپ و API. همه‌چیز فارسی، راست‌به‌چپ و با تاریخ شمسی است و روی هاست cPanel، سرور مجازی و داکر نصب می‌شود.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+![داشبورد پنل](docs/images/dashboard.jpg)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## چه کارهایی می‌کند
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **فروش در ربات:** محصول حجمی، زمانی، نامحدود، پلن دلخواه و سرویس تست؛ تخفیف، کد تخفیف، تمدید، حجم و زمان اضافه، تغییر لوکیشن و پروتکل
+- **اتصال هوشمند به پنل VPN:** آدرس و رمز را می‌دهید و نوع پنل خودکار پیدا می‌شود: مرزبان، مرزنشین، پاسارگارد، Remnawave، 3x-ui، X-UI، هیدیفای، wg-easy، Outline، OpenVPN، ocserv، L2TP، Shadowsocks، انبار دستی و درایور سفارشی بدون کدنویسی
+- **پرداخت:** کارت‌به‌کارت با تأیید رسید یا پیامک بانک، درگاه‌های ریالی و بانکی، رمزارز، ستاره تلگرام و کیف پول
+- **مینی‌اپ داخل تلگرام** با رنگ پوسته خود کاربر
+- **چند ربات و نماینده:** هر ربات قیمت، درگاه و حسابداری جدا دارد؛ نماینده ربات و پنل اختصاصی خودش را می‌گیرد
+- **پشتیبانی و بازاریابی:** تیکت، پیام همگانی، گردونه، کارت هدیه، زیرمجموعه‌گیری، امتیاز و لینک تبلیغ
+- **نرم‌افزار اختصاصی:** هر سرویس نام کاربری و رمز جدا دارد و Client API برای ساخت اپلیکیشن آماده است
+- **فروش از سایت:** افزونه آماده ووکامرس، REST API و وب‌هوک
 
-## Learning Laravel
+![مینی‌اپ](docs/images/mini-app.jpg)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## نصب
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| کجا | چطور | راهنما |
+|---|---|---|
+| **هاست** cPanel، DirectAdmin یا Plesk | فایل ZIP را از [Releases](../../releases) بگیرید، آپلود کنید و دامنه را باز کنید | [نصب روی هاست](docs/install-hosting.md) |
+| **سرور مجازی** Ubuntu 22.04 / 24.04 یا Debian 12 | یک دستور | [نصب روی سرور](docs/install-vps.md) |
+| **داکر** | `docker compose up -d` | [نصب با داکر](docs/install-docker.md) |
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+نصب روی سرور با یک خط (با کاربر root):
 
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+<div dir="ltr">
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+bash <(curl -fsSL https://raw.githubusercontent.com/hojjatrad/panalevps/main/scripts/install.sh)
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+</div>
 
-## Contributing
+این دستور آخرین نسخه بخش Releases را نصب می‌کند؛ پس اول باید یک نسخه منتشر شده باشد. با رسیدن کد به شاخه `main`، نسخه خودکار ساخته می‌شود ([جزئیات](docs/development.md#انتشار-نسخه)).
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+**چه لازم دارید:** یک دامنه یا ساب‌دامنه با SSL، توکن ربات از [@BotFather](https://t.me/BotFather) و آدرس پنل VPN خودتان. روی هاست: PHP 8.3 یا بالاتر و MySQL 8 یا MariaDB 10.6.
 
-## Code of Conduct
+## راهنماها
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- [شروع کار و استفاده روزانه](docs/usage.md)
+- [تأیید خودکار کارت‌به‌کارت با پیامک بانک](docs/bank-sms.md)
+- [فروش در وردپرس و ووکامرس](docs/woocommerce.md)
+- [راهنمای توسعه، ساخت ماژول و انتشار نسخه](docs/development.md)
+- [دیتابیس و نمودار ER](docs/database.md) و [سیستم طراحی](docs/design-system.md)
+- [تیم و نقشه راه](docs/team.md)
+- [وضعیت هر بخش: چه آزموده شده و چه نه](docs/status.md)
+- مستندات API بعد از نصب در `/docs/api` و `/docs/client` سایت خودتان باز می‌شود
 
-## Security Vulnerabilities
+![منوساز با پیش‌نمایش زنده تلگرام](docs/images/menu.jpg)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+</div>
