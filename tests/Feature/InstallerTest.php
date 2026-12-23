@@ -13,6 +13,7 @@ use App\Services\System\Installer;
 use Dotenv\Dotenv;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -248,6 +249,8 @@ final class InstallerTest extends TestCase
     public function test_web_cron_needs_its_secret_address(): void
     {
         config(['platform.installed' => true]);
+        // خود زمان‌بند اجرا نمی‌شود؛ کارهای پس‌زمینه‌اش پردازه جدا هستند و بیرون از تراکنش تست در دیتابیس می‌نویسند
+        Artisan::shouldReceive('call')->once()->with('schedule:run')->andReturn(0);
         $this->get('/hooks/cron/'.str_repeat('a', 40))->assertNotFound();
         $this->get('/hooks/cron/'.Installer::cronToken())->assertOk()->assertSeeText('ok');
     }

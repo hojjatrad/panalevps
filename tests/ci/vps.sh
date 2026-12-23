@@ -44,8 +44,15 @@ echo '=== دستورهای مدیریت'
 panalevps backup /root; backup="$(ls /root/backup-*.zip | tail -1)"
 ASSUME_YES=1 panalevps restore "$backup"
 panalevps restart
-panalevps domain new.example.com
+# گواهی Let's Encrypt برای example.com داده نمی‌شود؛ پس دامنه نباید عوض شود و سایت باید سالم بماند
+if panalevps domain new.example.com; then fail 'دامنه بدون گواهی عوض شد'; fi
+expect shop.example.com /panel/login 200
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=new.example.com -keyout /root/new.key -out /root/new.crt 2> /dev/null
+panalevps domain new.example.com /root/new.crt /root/new.key
+if panalevps ssl; then fail 'گرفتن گواهی باید رد می‌شد'; fi
 expect new.example.com /panel/login 200
+openssl s_client -connect 127.0.0.1:443 -servername new.example.com < /dev/null 2> /dev/null | openssl x509 -noout -subject | grep -q new.example.com || fail 'گواهی تازه روی سایت نیست'
+grep -q 'https://new.example.com/bot/' /tmp/telegram.log || fail 'وب‌هوک به دامنه تازه نرفت'
 panalevps admin boss | tail -3
 sleep 3; [[ "$(supervisorctl status | grep -c RUNNING)" -ge 3 ]] || fail 'کارگرها بعد از راه‌اندازی دوباره روشن نشدند'
 grep -h 'ERROR' storage/logs/*.log 2> /dev/null | cut -c1-300 | sort | uniq -c | head -10 || true

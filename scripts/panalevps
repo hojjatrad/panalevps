@@ -39,7 +39,7 @@ usage() {
   backup [پوشه]       گرفتن بکاپ کامل
   restore <فایل>      برگرداندن بکاپ (از هاست یا سرور دیگر هم می‌شود)
   admin <نام کاربری>  ساخت مدیر کل یا رمز تازه برای او
-  domain <دامنه>      عوض کردن دامنه، SSL و وب‌هوک ربات‌ها
+  domain <دامنه> [گواهی کلید]   عوض کردن دامنه، SSL و وب‌هوک ربات‌ها
   ssl                 گرفتن یا تمدید گواهی SSL
   uninstall           حذف کامل پنل از سرور
   artisan <...>       اجرای دستورهای خود برنامه
@@ -103,8 +103,12 @@ restore() {
     restart
 }
 
+issue() {
+    certbot certonly --webroot -w "$ACME" -d "$1" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --keep-until-expiring --deploy-hook 'systemctl reload nginx'
+}
+
 certificate() {
-    certbot certonly --webroot -w "$ACME" -d "$DOMAIN" --non-interactive --agree-tos ${EMAIL:+--email "$EMAIL"} ${EMAIL:---register-unsafely-without-email} --keep-until-expiring --deploy-hook 'systemctl reload nginx'
+    issue "$DOMAIN" || { red "گواهی گرفته نشد. رکورد A دامنه $DOMAIN باید به آی‌پی همین سرور باشد و پورت 80 از بیرون باز باشد."; exit 1; }
     local cert="/etc/letsencrypt/live/$DOMAIN/fullchain.pem" key="/etc/letsencrypt/live/$DOMAIN/privkey.pem"
     sed -i "s#ssl_certificate .*#ssl_certificate $cert;#; s#ssl_certificate_key .*#ssl_certificate_key $key;#" "$SITE"
     save CERT "$cert"; save KEY "$key"
@@ -113,17 +117,32 @@ certificate() {
     green '✔ SSL فعال است و خودکار تمدید می‌شود.'
 }
 
+# اول گواهی دامنه تازه گرفته می‌شود و بعد همه‌چیز جابه‌جا می‌شود؛ اگر SSL نشد، سایت با دامنه قبلی سالم می‌ماند
 domain() {
-    local new="${1:-}"
+    local new="${1:-}" cert="${2:-}" key="${3:-}" old="$DOMAIN"
     new="${new#http*://}"; new="${new%%/*}"; new="${new,,}"
     [[ "$new" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || { red 'دامنه درست نیست.'; exit 1; }
-    sed -i "s#server_name .*;#server_name $new;#" "$SITE"
+    if [[ -n "$cert" ]]; then
+        [[ -f "$cert" && -f "$key" ]] || { red 'فایل گواهی یا کلید پیدا نشد: panalevps domain دامنه fullchain.pem privkey.pem'; exit 1; }
+    else
+        sed -i "s#server_name .*;#server_name $old $new;#" "$SITE"
+        nginx -t -q && systemctl reload nginx
+        if ! issue "$new"; then
+            sed -i "s#server_name .*;#server_name $old;#" "$SITE"
+            systemctl reload nginx
+            red "گواهی SSL برای $new گرفته نشد و دامنه عوض نشد؛ سایت همچنان روی $old کار می‌کند."
+            red 'رکورد A دامنه تازه را به آی‌پی همین سرور بدهید و دوباره امتحان کنید، یا گواهی خودتان را بدهید: panalevps domain دامنه fullchain.pem privkey.pem'
+            exit 1
+        fi
+        cert="/etc/letsencrypt/live/$new/fullchain.pem"; key="/etc/letsencrypt/live/$new/privkey.pem"
+    fi
+    sed -i "s#server_name .*;#server_name $new;#; s#ssl_certificate .*#ssl_certificate $cert;#; s#ssl_certificate_key .*#ssl_certificate_key $key;#" "$SITE"
     nginx -t -q && systemctl reload nginx
-    save DOMAIN "$new"; DOMAIN="$new"
+    save DOMAIN "$new"; save CERT "$cert"; save KEY "$key"
+    DOMAIN="$new"; CERT="$cert"; KEY="$key"
     artisan panel:domain "https://$new$([[ "$PORT" == 443 ]] || echo ":$PORT")"
-    certificate
     restart
-    green "✔ دامنه عوض شد. لینک‌های اشتراک قبلی تا وقتی دامنه قدیمی به همین سرور اشاره کند کار می‌کنند."
+    green "✔ دامنه عوض شد. لینک‌های اشتراک قبلی تا وقتی دامنه قدیمی به همین سرور اشاره کند و برایش گواهی داشته باشید کار می‌کنند."
 }
 
 uninstall() {
