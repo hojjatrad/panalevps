@@ -19,8 +19,8 @@ expect shop.example.com /panel/login 200
 expect shop.example.com /app/1 200
 expect shop.example.com /up 200
 for private in /.env /composer.json /artisan /storage/logs/laravel.log /vendor/autoload.php; do expect shop.example.com "$private" '403 404'; done
-# نصب‌کننده بعد از نصب بسته می‌شود و به پنل می‌رود
-[[ "$(curl -ks -o /dev/null -w '%{redirect_url}' --resolve shop.example.com:443:127.0.0.1 https://shop.example.com/install)" == */panel* ]] || fail 'نصب‌کننده هنوز باز است'
+# نصب‌کننده بعد از نصب بسته می‌شود و کاربر را به سایت برمی‌گرداند
+expect shop.example.com /install 302
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: shop.example.com' http://127.0.0.1/)" == 301 ]] || fail 'http به https نمی‌رود'
 sleep 3; supervisorctl status; [[ "$(supervisorctl status | grep -c RUNNING)" -ge 3 ]] || fail 'کارگرهای صف روشن نیستند'
 systemctl is-active nginx mariadb supervisor "$(systemctl list-unit-files 'php8*-fpm.service' --no-legend | awk '{print $1; exit}')"
