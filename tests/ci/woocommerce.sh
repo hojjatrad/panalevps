@@ -43,6 +43,7 @@ ln -s "$root/integrations/woocommerce/panalevps-woocommerce" /tmp/wp/wp-content/
 nohup "${WP[@]}" server --host=127.0.0.1 --port=8200 > /tmp/wp.log 2>&1 &
 sleep 2
 "${WP[@]}" core version; "${WP[@]}" plugin get woocommerce --field=version
+"${WP[@]}" plugin list 2>&1 | tail -8; ls -la /tmp/wp/wp-content/plugins/ /tmp/wp/wp-content/plugins/panalevps-woocommerce/; "${WP[@]}" eval 'var_dump( class_exists( "WooCommerce" ), class_exists( "Panalevps_Api" ), did_action( "plugins_loaded" ), get_option( "active_plugins" ), wp_get_active_and_valid_plugins() );'
 "${WP[@]}" eval-file tests/ci/woocommerce.php
 [[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://127.0.0.1:8200/?rest_route=/panalevps/v1/webhook')" == 403 ]] && echo '✔ وب‌هوک بدون امضا از بیرون هم رد شد'
 # وب‌هوک واقعی خود برنامه باید به وردپرس رسیده باشد
