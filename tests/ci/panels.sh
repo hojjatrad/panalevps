@@ -112,6 +112,26 @@ x-ui-new)
     php tests/ci/inbound.php http://127.0.0.1:2053/secret admin Secret-Pass-1
     driver '{"url":"http://127.0.0.1:2053/secret","username":"admin","password":"Secret-Pass-1"}' 3x-ui
     ;;
+hiddify)
+    # خود برنامه پنل بدون HAProxy و هسته؛ برای آزمودن API همین کافی است
+    sudo apt-get install -y -qq default-libmysqlclient-dev pkg-config build-essential > /dev/null
+    docker run -d --name hdb -p 3309:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=hiddify mariadb:11.4 > /dev/null
+    docker run -d --name hredis -p 6399:6379 redis:7-alpine > /dev/null
+    git clone -q --depth 1 https://github.com/hiddify/HiddifyPanel /tmp/hp
+    python3.13 -m venv /tmp/hv && /tmp/hv/bin/pip install -q /tmp/hp 2>&1 | tail -3
+    sudo mkdir -p /opt/hiddify-manager/data/hiddify-panel /opt/hiddify-manager/data/log /opt/hiddify-manager/data/cert /opt/hiddify-manager/data/backup /opt/hiddify-manager/generated && sudo chown -R "$USER" /opt/hiddify-manager
+    export HIDDIFY_CFG_PATH=/opt/hiddify-manager/data/hiddify-panel/app.cfg HIDDIFY_CONFIG_PATH=/opt/hiddify-manager
+    printf "SQLALCHEMY_DATABASE_URI='mysql+mysqldb://root:root@127.0.0.1:3309/hiddify?charset=utf8mb4'\nREDIS_URI_MAIN='redis://127.0.0.1:6399/0'\nREDIS_URI_SSH='redis://127.0.0.1:6399/1'\nSECRET_KEY='%s'\n" "$(openssl rand -hex 16)" > "$HIDDIFY_CFG_PATH"
+    for _ in $(seq 1 60); do docker exec hdb healthcheck.sh --connect --innodb_initialized > /dev/null 2>&1 && break; sleep 2; done
+    cd /tmp/hp; /tmp/hv/bin/hiddifypanel init-db 2>&1 | tail -15 | cut -c1-300; cd - > /dev/null
+    sql() { docker exec hdb mariadb -uroot -proot hiddify -Nse "$1"; }
+    admin="$(sql "select value from str_config where \`key\`='proxy_path_admin' limit 1")"; client="$(sql "select value from str_config where \`key\`='proxy_path_client' limit 1")"; uuid="$(sql 'select uuid from admin_user order by id limit 1')"
+    echo "مسیر مدیر ${#admin} نویسه، مسیر کاربر ${#client} نویسه، کلید ${#uuid} نویسه"
+    (cd /tmp/hp && nohup /tmp/hv/bin/hiddifypanel run --host 127.0.0.1 --port 9000 > /tmp/xui.log 2>&1 < /dev/null &)
+    ready "http://127.0.0.1:9000/$admin/api/v2/panel/ping/"
+    curl -s -H "Hiddify-API-Key: $uuid" "http://127.0.0.1:9000/$admin/api/v2/admin/me/" | cut -c1-300; echo
+    EMPTY_SUB=1 driver "{\"url\":\"http://127.0.0.1:9000/$admin/\",\"api_key\":\"$uuid\",\"options\":{\"user_base\":\"http://127.0.0.1:9000/$client\"}}" hiddify
+    ;;
 ssh)
     bash tests/ci/ssh.sh
     ;;

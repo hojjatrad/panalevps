@@ -19,11 +19,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        panel: [marzban, marzneshin, pasarguard, remnawave-2, remnawave-3, 3x-ui, x-ui, x-ui-new, wg-easy-14, wg-easy-15, outline, ssh]
+        panel: [marzban, marzneshin, pasarguard, remnawave-2, remnawave-3, 3x-ui, x-ui, x-ui-new, wg-easy-14, wg-easy-15, outline, hiddify, ssh]
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'bcmath, gd, intl, pdo_sqlite, zip', coverage: none }
+      - uses: actions/setup-python@v6
+        if: matrix.panel == 'hiddify'
+        with: { python-version: '3.13' }
       - run: composer install --no-interaction --no-progress --prefer-dist --no-dev
         env:
           COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
