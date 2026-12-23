@@ -4,25 +4,30 @@ set -Eeuo pipefail
 trap 'echo "✘ خط $LINENO: $BASH_COMMAND"; docker logs --tail 25 panel 2>&1 | cut -c1-300' ERR
 cd "$(dirname "$0")/../.."
 name="$1"
+pull() { docker pull -q "$1" > /dev/null; }
 ready() { for _ in $(seq 1 90); do curl -ks -o /dev/null --max-time 3 "$1" && return; sleep 2; done; echo "✘ بالا نیامد: $1"; docker logs --tail 40 panel 2>&1 | cut -c1-300; exit 1; }
 api() { curl -fsS "$@"; }
 driver() { php tests/ci/panels.php "$1" "$2"; }
 
 case "$name" in
 marzban)
+    pull gozargah/marzban:v0.8.4
     docker run -d --name panel --network host -e UVICORN_HOST=127.0.0.1 -e UVICORN_PORT=8000 -e SUDO_USERNAME=admin -e SUDO_PASSWORD=Secret-Pass-1 gozargah/marzban:v0.8.4
     ready http://127.0.0.1:8000/dashboard/
     driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-Pass-1"}' marzban
     ;;
 marzneshin)
+    pull dawsh/marzneshin:latest
     docker run -d --name panel --network host -e UVICORN_HOST=127.0.0.1 -e UVICORN_PORT=8000 -e SUDO_USERNAME=admin -e SUDO_PASSWORD=Secret-Pass-1 dawsh/marzneshin:latest
     ready http://127.0.0.1:8000/dashboard/
+    docker exec -e MARZBAN_ADMIN_PASSWORD=Secret-Pass-1 panel python3 marzneshin-cli.py admin create --username admin --sudo
     token="$(api -d 'username=admin&password=Secret-Pass-1' http://127.0.0.1:8000/api/admins/token | jq -r .access_token)"
     api -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"name":"main","inbound_ids":[]}' http://127.0.0.1:8000/api/services > /dev/null
     driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-Pass-1"}' marzneshin
     ;;
 pasarguard)
-    docker run -d --name panel --network host -e UVICORN_HOST=127.0.0.1 -e UVICORN_PORT=8000 -e SUDO_USERNAME=admin -e SUDO_PASSWORD=Secret-Pass-1 -e SQLALCHEMY_DATABASE_URL='sqlite+aiosqlite:////tmp/panel.sqlite3' pasarguard/panel:v5.6.0
+    pull pasarguard/panel:v5.6.0
+    docker run -d --name panel --network host -e UVICORN_HOST=127.0.0.1 -e UVICORN_PORT=8000 -e SUDO_USERNAME=admin -e SUDO_PASSWORD=Secret-Pass-1 -e DEBUG=true -e SQLALCHEMY_DATABASE_URL='sqlite+aiosqlite:////tmp/panel.sqlite3' pasarguard/panel:v5.6.0
     ready http://127.0.0.1:8000/dashboard/
     token="$(api -d 'username=admin&password=Secret-Pass-1' http://127.0.0.1:8000/api/admin/token | jq -r .access_token)"
     tags="$(api -H "Authorization: Bearer $token" http://127.0.0.1:8000/api/inbounds | jq -c 'if type == "array" then map(if type == "object" then .tag else . end) else [.. | .tag? // empty] end')"
@@ -31,12 +36,14 @@ pasarguard)
     driver '{"url":"http://127.0.0.1:8000","username":"admin","password":"Secret-Pass-1"}' pasarguard
     ;;
 wg-easy-15)
+    pull ghcr.io/wg-easy/wg-easy:15
     docker run -d --name panel --cap-add NET_ADMIN --cap-add SYS_MODULE --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv4.conf.all.src_valid_mark=1 -p 127.0.0.1:51821:51821 -e INSECURE=true -e DISABLE_IPV6=true -e INIT_ENABLED=true -e INIT_USERNAME=admin -e INIT_PASSWORD=Secret-Pass-1 -e INIT_HOST=127.0.0.1 -e INIT_PORT=51820 -e INIT_DNS=1.1.1.1 ghcr.io/wg-easy/wg-easy:15
     ready http://127.0.0.1:51821/
     driver '{"url":"http://127.0.0.1:51821","username":"admin","password":"Secret-Pass-1"}' wg-easy
     ;;
 wg-easy-14)
     hash="$(php -r 'echo password_hash("Secret-Pass-1", PASSWORD_BCRYPT);')"
+    pull ghcr.io/wg-easy/wg-easy:14
     docker run -d --name panel --cap-add NET_ADMIN --cap-add SYS_MODULE --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv4.conf.all.src_valid_mark=1 -p 127.0.0.1:51821:51821 -e WG_HOST=127.0.0.1 -e "PASSWORD_HASH=$hash" ghcr.io/wg-easy/wg-easy:14
     ready http://127.0.0.1:51821/
     driver '{"url":"http://127.0.0.1:51821","password":"Secret-Pass-1"}' wg-easy
@@ -44,6 +51,7 @@ wg-easy-14)
 outline)
     mkdir -p /tmp/outline
     openssl req -x509 -nodes -days 30 -newkey rsa:2048 -subj /CN=127.0.0.1 -keyout /tmp/outline/key.pem -out /tmp/outline/cert.pem 2> /dev/null
+    pull quay.io/outline/shadowbox:stable
     docker run -d --name panel --network host -v /tmp/outline:/state -e SB_STATE_DIR=/state -e SB_API_PORT=8082 -e SB_API_PREFIX=Secret-Prefix -e SB_PUBLIC_IP=127.0.0.1 -e SB_CERTIFICATE_FILE=/state/cert.pem -e SB_PRIVATE_KEY_FILE=/state/key.pem -e SB_METRICS_URL=http://127.0.0.1:1 quay.io/outline/shadowbox:stable
     ready https://127.0.0.1:8082/Secret-Prefix/server
     driver '{"url":"https://127.0.0.1:8082/Secret-Prefix"}' outline
@@ -55,7 +63,9 @@ remnawave-2 | remnawave-3)
     sleep 8
     curl -fsSL "https://raw.githubusercontent.com/remnawave/backend/$([[ "$name" == *-2 ]] && echo 2.7.4 || echo 3.4.11)/.env.sample" -o /tmp/remna.env || curl -fsSL https://raw.githubusercontent.com/remnawave/backend/main/.env.sample -o /tmp/remna.env
     sed -i "s/=change_me$/=$(openssl rand -hex 32)/; s/^SUB_PUBLIC_DOMAIN=.*/SUB_PUBLIC_DOMAIN=127.0.0.1:3000\/api\/sub/; s/^IS_TELEGRAM_NOTIFICATIONS_ENABLED=.*/IS_TELEGRAM_NOTIFICATIONS_ENABLED=false/; s/\"//g" /tmp/remna.env
-    printf 'JWT_AUTH_SECRET=%s\nJWT_API_TOKENS_SECRET=%s\nREDIS_HOST=remnawave-redis\nREDIS_PORT=6379\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> /tmp/remna.env
+    printf 'JWT_AUTH_SECRET=%s\nJWT_API_TOKENS_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> /tmp/remna.env
+    grep -q '^REDIS_SOCKET=' /tmp/remna.env || printf 'REDIS_HOST=remnawave-redis\nREDIS_PORT=6379\n' >> /tmp/remna.env
+    pull "remnawave/backend:${name#remnawave-}"
     docker run -d --name panel --network remna -p 127.0.0.1:3000:3000 --env-file /tmp/remna.env -v valkey:/var/run/valkey "remnawave/backend:${name#remnawave-}"
     head=(-H 'X-Forwarded-For: 127.0.0.1' -H 'X-Forwarded-Proto: https' -H 'Content-Type: application/json')
     for _ in $(seq 1 60); do curl -fs "${head[@]}" http://127.0.0.1:3000/api/auth/status > /dev/null && break; sleep 3; done
@@ -64,6 +74,7 @@ remnawave-2 | remnawave-3)
     driver '{"url":"http://127.0.0.1:3000","username":"admin","password":"Secret-Password-0123456789"}' remnawave
     ;;
 3x-ui)
+    pull ghcr.io/mhsanaei/3x-ui:latest
     docker run -d --name panel --network host -e XUI_ENABLE_FAIL2BAN=false ghcr.io/mhsanaei/3x-ui:latest
     sleep 8
     docker exec panel /app/x-ui setting -username admin -password Secret-Pass-1 -port 2053 -webBasePath /secret/ || docker exec panel ./x-ui setting -username admin -password Secret-Pass-1 -port 2053 -webBasePath /secret/
@@ -73,10 +84,23 @@ remnawave-2 | remnawave-3)
     driver '{"url":"http://127.0.0.1:2053/secret","username":"admin","password":"Secret-Pass-1"}' 3x-ui
     ;;
 x-ui)
-    docker run -d --name panel --network host enwaiax/x-ui:latest
+    # نسخه اصلی X-UI که خیلی از سرورهای قدیمی هنوز دارند
+    mkdir -p /tmp/xui && curl -fsSL https://github.com/vaxilu/x-ui/releases/download/0.3.2/x-ui-linux-amd64.tar.gz | tar xz -C /tmp/xui
+    (cd /tmp/xui/x-ui && chmod +x x-ui bin/* && sudo mkdir -p /etc/x-ui && sudo nohup ./x-ui > /tmp/xui.log 2>&1 &)
     ready http://127.0.0.1:54321/
-    php tests/ci/inbound.php http://127.0.0.1:54321 admin admin || true
+    php tests/ci/inbound.php http://127.0.0.1:54321 admin admin
     driver '{"url":"http://127.0.0.1:54321","username":"admin","password":"admin"}' x-ui
+    ;;
+x-ui-new)
+    # انشعابی از 3x-ui که با نام X-UI منتشر می‌شود
+    pull enwaiax/x-ui:latest
+    docker run -d --name panel --network host enwaiax/x-ui:latest
+    ready http://127.0.0.1:2053/
+    docker logs panel 2>&1 | grep -i 'user\|pass' | head -5 || true
+    docker exec panel sh -c 'x=$(command -v x-ui || ls /app/x-ui /usr/local/x-ui/x-ui 2> /dev/null | head -1); $x setting -username admin -password Secret-Pass-1 -webBasePath /secret/' || true
+    docker restart panel > /dev/null; ready http://127.0.0.1:2053/secret/
+    php tests/ci/inbound.php http://127.0.0.1:2053/secret admin Secret-Pass-1
+    driver '{"url":"http://127.0.0.1:2053/secret","username":"admin","password":"Secret-Pass-1"}' 3x-ui
     ;;
 ssh)
     bash tests/ci/ssh.sh

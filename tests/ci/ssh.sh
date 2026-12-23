@@ -2,6 +2,7 @@
 # سرویس‌های بدون پنل روی یک سرور تمیز، و اتصال واقعی کلاینت با کانفیگی که ربات می‌سازد
 set -Eeuo pipefail
 trap 'echo "✘ خط $LINENO: $BASH_COMMAND"' ERR
+docker pull -q jrei/systemd-ubuntu:24.04 > /dev/null
 cd "$(dirname "$0")/../.."
 docker run -d --name vps --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v "$PWD:/src:ro" jrei/systemd-ubuntu:24.04 > /dev/null
 sleep 5
@@ -99,7 +100,7 @@ sleep 2; systemctl is-active ssh openvpn@server ocserv shadowsocks-rust xl2tpd |
 touch /etc/ppp/chap-secrets
 IN
 ip="$(docker inspect vps -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
-run() { php tests/ci/panels.php "{\"ssh_host\":\"$ip\",\"ssh_port\":22,\"ssh_user\":\"root\",\"ssh_password\":\"Ssh-Pass-1\",\"options\":$2}" "$1"; }
+run() { echo "=== $1" >> /tmp/ssh.txt; php tests/ci/panels.php "{\"ssh_host\":\"$ip\",\"ssh_port\":22,\"ssh_user\":\"root\",\"ssh_password\":\"Ssh-Pass-1\",\"options\":$2}" "$1" | tee -a /tmp/ssh.txt; }
 inside='docker cp {file} vps:/tmp/client.conf > /dev/null && docker exec vps bash -c'
 code=0
 
@@ -113,4 +114,5 @@ CONNECT="$inside 'pkill sslocal; sleep 1; (timeout 12 sslocal -b 127.0.0.1:1099 
 echo '=== L2TP'
 run l2tp '{"host":"127.0.0.1","psk":"shared"}' || code=1
 docker exec vps cat /etc/ppp/chap-secrets | head -3
+echo '=== خلاصه'; grep '^===\|^✘\|موفق$' /tmp/ssh.txt
 exit $code

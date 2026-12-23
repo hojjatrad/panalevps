@@ -84,7 +84,7 @@ final class SmartConnector
     {
         $driver = $this->registry->for($server);
         $steps = [];
-        $id = null;
+        $made = null;
         $run = function (string $label, callable $action) use (&$steps): bool {
             try {
                 $action();
@@ -99,13 +99,15 @@ final class SmartConnector
         };
         $inbounds = array_values(array_map(fn (array $i) => $i['id'], array_slice($server->structure['inbounds'] ?? [], 0, 1)));
         $spec = new UserSpec(username: 'pvtest'.random_int(10000, 99999), volumeBytes: 1024 ** 3, expiresAt: CarbonImmutable::now()->addDay(), days: 1, inbounds: $inbounds, note: 'panalevps self-test');
-        $created = $run('ساخت کاربر آزمایشی', function () use ($driver, $spec, &$id): void {
-            $id = $driver->createUser($spec)->id;
+        $created = $run('ساخت کاربر آزمایشی', function () use ($driver, $spec, &$made): void {
+            $made = $driver->createUser($spec);
         });
-        if ($created && $id !== null) {
-            $run('خواندن کاربر و لینک', function () use ($driver, $id): void {
+        if ($created && $made !== null) {
+            $id = $made->id;
+            $run('خواندن کاربر و لینک', function () use ($driver, $id, $made): void {
                 $user = $driver->getUser($id);
-                if ($user->subscriptionUrl === null && $user->links === []) {
+                // بعضی سرویس‌ها (مثل ocserv) رمز را هش می‌کنند و کانفیگ را فقط هنگام ساخت می‌دهند
+                if ($user->subscriptionUrl === null && $user->links === [] && $made->links === []) {
                     throw new PanelException('links', 'پنل لینک اشتراک یا کانفیگ برنگرداند.', 'آدرس Subscription را در تنظیمات پنل کامل کنید.');
                 }
             });

@@ -28,7 +28,7 @@ class SshClient
         $ssh = $this->connection();
         $ssh->setTimeout(40);
         if ($stdin !== null) {
-            // ورودی از طریق base64 فرستاده می‌شود تا رمزها در لیست پردازش‌ها و لاگ دیده نشوند
+            // base64 تا نقل‌قول و نویسه‌های خاص رمز و کلید در شل خراب نشوند
             $command = 'echo '.escapeshellarg(base64_encode($stdin)).' | base64 -d | '.$command;
         }
         $root = ($this->credentials['ssh_user'] ?? 'root') === 'root';
