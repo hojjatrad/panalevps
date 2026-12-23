@@ -12,6 +12,7 @@ use App\Enums\OrderType;
 use App\Enums\ServiceStatus;
 use App\Enums\TxType;
 use App\Jobs\FulfilOrder;
+use App\Models\Bot;
 use App\Models\GiftCard;
 use App\Models\Order;
 use App\Models\Payment;
@@ -25,6 +26,7 @@ use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Services\Bots\BotManager;
 use App\Services\Notify\Notifier;
 use App\Services\Notify\ServiceDelivery;
 use App\Telegram\Api\InputFile;
@@ -43,7 +45,7 @@ final class BotEvents
             'order.completed' => 'orderCompleted', 'order.failed' => 'orderFailed', 'order.refunded' => 'orderRefunded', 'payment.paid' => 'paymentPaid', 'payment.receipt' => 'receiptSent', 'payment.rejected' => 'paymentRejected',
             'order.payment_left_in_wallet' => 'leftInWallet', 'service.status_changed' => 'serviceChanged', 'server.failed' => 'serverFailed', 'server.status' => 'serverStatus', 'service.orphan' => 'orphan',
             'reseller.low_balance' => 'resellerLow', 'reseller.requested' => 'resellerRequested', 'reseller.approved' => 'resellerApproved', 'reseller.rejected' => 'resellerRejected', 'reseller.upgraded' => 'resellerUpgraded', 'server.migrated' => 'serverMigrated', 'ticket.closed' => 'ticketClosed', 'wallet.changed' => 'walletChanged', 'user.registered' => 'userJoined',
-            'ticket.opened' => 'ticketOpened', 'ticket.user_replied' => 'ticketReplied', 'ticket.answered' => 'ticketAnswered',
+            'ticket.opened' => 'ticketOpened', 'ticket.user_replied' => 'ticketReplied', 'ticket.answered' => 'ticketAnswered', 'settings.changed' => 'settingsChanged',
         ] as $hook => $method) {
             // شیء فقط هنگام رخ دادن رویداد ساخته می‌شود
             $hooks->on($hook, function (mixed ...$args) use ($method): void {
@@ -53,6 +55,18 @@ final class BotEvents
     }
 
     public function __construct(private readonly Notifier $notify, private readonly ServiceDelivery $delivery) {}
+
+    /** @param list<string> $keys */
+    public function settingsChanged(int $botId, array $keys): void
+    {
+        if (array_intersect($keys, ['mini.enabled', 'mini.menu', 'mini.button']) === []) {
+            return;
+        }
+        $bots = Bot::query()->where('is_active', true)->whereNotNull('webhook_set_at')->when($botId > 0, fn ($q) => $q->whereKey($botId))->get();
+        foreach ($bots as $bot) {
+            app(BotManager::class)->publishMiniApp($bot);
+        }
+    }
 
     /** @param list<Service> $services */
     public function orderCompleted(Order $order, array $services): void

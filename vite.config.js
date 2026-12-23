@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
     plugins: [
-        laravel({ input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/install.js'], buildDirectory: 'assets', refresh: ['app/**', 'lang/**', 'resources/views/**'] }),
+        laravel({ input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/install.js', 'resources/js/mini.js'], buildDirectory: 'assets', refresh: ['app/**', 'lang/**', 'resources/views/**'] }),
         vue({ template: { transformAssetUrls: { base: null, includeAbsolute: false } } }),
         tailwindcss(),
     ],

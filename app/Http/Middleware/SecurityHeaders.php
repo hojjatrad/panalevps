@@ -32,10 +32,11 @@ final class SecurityHeaders
         }
         $mini = $request->is('app', 'app/*');
         // مینی‌اپ داخل نسخه وب تلگرام در iframe باز می‌شود؛ بقیه صفحه‌ها در سایت دیگری قابل جاسازی نیستند
-        $ancestors = $mini ? "'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org" : (string) config('platform.frame_ancestors', "'self'");
+        $own = (string) config('platform.frame_ancestors', "'self'");
+        $ancestors = $mini && $own !== '*' ? $own.' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org' : $own;
         $hot = app()->environment('local') && is_file(public_path('hot')) ? ' '.rtrim((string) file_get_contents(public_path('hot'))).' ws:' : '';
         $response->headers->set('Content-Security-Policy', implode('; ', [
-            "default-src 'self'", "script-src 'self' 'nonce-{$nonce}'".($mini ? ' https://telegram.org' : '').$hot, "style-src 'self' 'unsafe-inline'".$hot, "img-src 'self' data: blob: https:", "font-src 'self' data:", "connect-src 'self'".$hot,
+            "default-src 'self'", "script-src 'self' 'nonce-{$nonce}'".$hot, "style-src 'self' 'unsafe-inline'".$hot, "img-src 'self' data: blob: https:", "font-src 'self' data:", "connect-src 'self'".$hot,
             'form-action *', "base-uri 'self'", "object-src 'none'", 'frame-ancestors '.$ancestors, // فرم بانک به دامنه بانک ارسال می‌شود
         ]));
 

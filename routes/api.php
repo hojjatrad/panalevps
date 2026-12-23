@@ -50,6 +50,7 @@ Route::prefix('client/v1')->name('client.')->group(function (): void {
         Route::prefix('orders/{id}')->controller(OrderController::class)->name('orders.')->group(function (): void {
             Route::get('/', 'show')->name('show');
             Route::get('invoice', 'invoice')->name('invoice');
+            Route::get('invoice/link', 'invoiceLink')->name('invoice.link');
             Route::post('coupon', 'coupon')->name('coupon');
             Route::post('pay', 'pay')->name('pay');
             Route::delete('/', 'cancel')->name('cancel');
@@ -67,6 +68,7 @@ Route::prefix('client/v1')->name('client.')->group(function (): void {
     Route::middleware(['throttle:api', 'client:owner'])->whereNumber('id')->group(function (): void {
         Route::get('shop', [OrderController::class, 'shop'])->name('shop');
         Route::get('products/{id}', [OrderController::class, 'product'])->name('product');
+        Route::get('products/{id}/quote', [OrderController::class, 'quote'])->name('product.quote');
         Route::get('orders', [OrderController::class, 'index'])->name('orders');
         Route::get('referral', [AccountController::class, 'referral'])->name('referral');
         Route::get('notifications', [AccountController::class, 'notifications'])->name('notifications');

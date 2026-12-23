@@ -11,6 +11,9 @@ use App\Models\Ticket;
 use App\Models\TicketDepartment;
 use App\Models\TicketMessage;
 use App\Models\User;
+use App\Telegram\Api\TelegramClient;
+use App\Telegram\Api\TelegramException;
+use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +24,32 @@ final class TicketService
 {
     private const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf', 'application/zip' => 'zip', 'text/plain' => 'txt'];
 
+    /** سقف دانلود فایل در Bot API عمومی */
+    private const MAX_DOWNLOAD = 20_971_520;
+
     public function __construct(private readonly Hooks $hooks) {}
+
+    /** مسیر فایل پیوست روی دیسک. پیوستی که از ربات آمده روی تلگرام است؛ یک بار دانلود و نگهداری می‌شود. */
+    public function attachment(TicketMessage $message): ?string
+    {
+        if ($message->file_path === null && $message->file_id !== null) {
+            $bot = $message->ticket?->user?->bot;
+            if ($bot === null) {
+                return null;
+            }
+            try {
+                $content = TelegramClient::for($bot)->download($message->file_id, self::MAX_DOWNLOAD);
+            } catch (TelegramException|ShopException) {
+                return null; // فایل قدیمی یا بزرگ‌تر از سقف تلگرام
+            }
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: '';
+            $path = 'tickets/'.$message->ticket_id.'/'.Str::random(32).'.'.(self::TYPES[$mime] ?? ($mime === 'video/mp4' ? 'mp4' : 'bin'));
+            Storage::disk('local')->put($path, $content);
+            $message->update(['file_path' => $path]);
+        }
+
+        return $message->file_path;
+    }
 
     /** @param array{type:string,id?:string,path?:string}|null $media */
     public function open(User $user, ?int $departmentId, string $text, ?array $media = null, string $priority = 'normal', ?int $serviceId = null): Ticket

@@ -331,8 +331,18 @@ final class ClientApiTest extends ApiTestCase
         $api->postJson(self::API."orders/{$order['id']}/pay")->assertStatus(409)->assertJsonPath('error', 'order_closed');
         $this->assertSame([false, true], [$order['has_invoice'], $paid['order']['has_invoice']]);
         $this->assertStringStartsWith('%PDF', (string) $api->get(self::API."orders/{$order['id']}/invoice")->assertOk()->getContent());
+        // لینک امضاشده بدون توکن باز می‌شود، ولی دستکاری یا گذشت زمان آن را باطل می‌کند
+        $link = $api->getJson(self::API."orders/{$order['id']}/invoice/link")->assertOk()->json('url');
+        $this->assertStringStartsWith('%PDF', (string) $this->flushHeaders()->get($link)->assertOk()->getContent());
+        $this->get(str_replace("/invoice/{$order['id']}", '/invoice/999', $link))->assertForbidden();
+        $this->travel(2)->hours();
+        $this->get($link)->assertForbidden();
+        $this->travelBack();
+        $api = $this->mini($user);
         $this->settings(['invoice.enabled' => false]);
         $api->getJson(self::API."orders/{$order['id']}/invoice")->assertNotFound();
+        $api->getJson(self::API."orders/{$order['id']}/invoice/link")->assertNotFound();
+        $this->get($link)->assertNotFound();
         $this->assertSame([1, 5000], [Service::query()->count(), $user->fresh()->balance]);
         $services = $api->getJson(self::API.'services')->assertOk()->json('services');
         $this->assertSame([$paid['order']['service_id']], array_column($services, 'id'));
@@ -351,6 +361,9 @@ final class ClientApiTest extends ApiTestCase
         $api = $this->mini($user);
         $detail = $api->getJson(self::API."products/{$product->id}")->assertOk()->json('product');
         $this->assertSame(['آلمان', 'هلند'], array_column($detail['locations'], 'name'));
+        $quote = $api->getJson(self::API."products/{$product->id}/quote?gb=20&days=30")->assertOk()->json();
+        $this->assertSame([70000, 0, 70000], [$quote['subtotal'], $quote['discount'], $quote['total']]);
+        $api->getJson(self::API."products/{$product->id}/quote?gb=500&days=30")->assertStatus(422);
         $bad = ['type' => 'new', 'product_id' => $product->id, 'gb' => 500, 'days' => 30];
         $api->postJson(self::API.'orders', $bad)->assertStatus(422);
         $order = $api->postJson(self::API.'orders', ['gb' => 20, 'location_id' => $detail['locations'][0]['id']] + $bad)->assertCreated()->json('order');
@@ -471,6 +484,9 @@ final class ClientApiTest extends ApiTestCase
         $row = Ticket::query()->sole();
         $this->assertSame($service->id, $row->service_id);
         Storage::disk('local')->assertExists((string) $row->messages()->first()->file_path);
+        $this->assertSame('image/jpeg', $this->flushHeaders()->get($ticket['messages'][0]['file']['url'])->assertOk()->headers->get('Content-Type'));
+        $this->get(strtok($ticket['messages'][0]['file']['url'], '?') ?: '')->assertForbidden();
+        $api = $this->mini($user);
         $api->postJson(self::API."tickets/{$ticket['id']}/messages", ['body' => 'هنوز هم'])->assertOk();
         $api->postJson(self::API."tickets/{$ticket['id']}/rate", ['stars' => 5])->assertStatus(422);
         $api->postJson(self::API."tickets/{$ticket['id']}/close")->assertOk()->assertJsonPath('ticket.status', 'closed');

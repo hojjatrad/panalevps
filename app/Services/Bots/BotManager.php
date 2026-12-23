@@ -9,6 +9,7 @@ use App\Models\Bot;
 use App\Models\Reseller;
 use App\Telegram\Api\TelegramClient;
 use App\Telegram\Api\TelegramException;
+use App\Telegram\Pipeline\MenuService;
 
 /** ثبت ربات با توکن و مدیریت وب‌هوک آن. */
 final class BotManager
@@ -62,6 +63,20 @@ final class BotManager
         }
         $bot->forceFill(['webhook_set_at' => now()])->saveQuietly();
         $this->publishCommands($bot);
+        $this->publishMiniApp($bot);
+    }
+
+    /** دکمه مینی‌اپ کنار کادر پیام؛ با خاموش شدن مینی‌اپ، فهرست دستورها جای آن را می‌گیرد. */
+    public function publishMiniApp(Bot $bot): void
+    {
+        $text = trim((string) setting('mini.button', '', $bot->id)) ?: 'پنل من';
+        $url = MenuService::miniAppUrl($bot->id);
+        $show = setting('mini.enabled', true, $bot->id) && setting('mini.menu', true, $bot->id) && str_starts_with($url, 'https://');
+        try {
+            TelegramClient::for($bot)->call('setChatMenuButton', ['menu_button' => $show ? ['type' => 'web_app', 'text' => $text, 'web_app' => ['url' => $url]] : ['type' => 'commands']]);
+        } catch (TelegramException $e) {
+            report($e); // ربات بدون این دکمه هم کامل کار می‌کند
+        }
     }
 
     public function removeWebhook(Bot $bot): void

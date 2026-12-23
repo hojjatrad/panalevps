@@ -139,7 +139,7 @@ final class MenuService
                 return false;
             }
         }
-        if ($button->action === 'webapp' && ! str_starts_with(self::webAppUrl($button, $ctx->bot->id), 'https://')) {
+        if ($button->action === 'webapp' && (! str_starts_with(self::webAppUrl($button, $ctx->bot->id), 'https://') || (empty($button->payload['url']) && ! setting('mini.enabled', true)))) {
             return false; // تلگرام کل پیام را با لینک غیر HTTPS رد می‌کند
         }
         if ($button->action === 'system') {

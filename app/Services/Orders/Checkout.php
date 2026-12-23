@@ -10,6 +10,7 @@ use App\Exceptions\ShopException;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
+use App\Models\Product;
 use App\Models\Service;
 use App\Models\User;
 use App\Payments\PaymentStart;
@@ -28,13 +29,36 @@ final class Checkout
     /** @param array<string,mixed> $input product_id، location_id، quantity، gb، days، coupon */
     public function buy(User $user, array $input): Order
     {
+        [$product, $clean] = $this->selection($user, $input);
+
+        return $this->orders->buy($user, $product, $clean);
+    }
+
+    /**
+     * قیمت انتخاب کاربر پیش از ثبت سفارش؛ با همان قانون‌های سفارش واقعی.
+     *
+     * @param  array<string,mixed>  $input
+     */
+    public function quote(User $user, array $input): Quote
+    {
+        [$product, $clean] = $this->selection($user, $input);
+
+        return $this->pricing->product($user, $product, $clean);
+    }
+
+    /**
+     * @param  array<string,mixed>  $input
+     * @return array{0:Product, 1:array<string,mixed>}
+     */
+    private function selection(User $user, array $input): array
+    {
         $product = $this->shop->product($user, (int) ($input['product_id'] ?? 0)) ?? throw new ShopException(bt('shop.product_gone'));
         $clean = array_filter([
             'quantity' => in_array($product->type, ['custom', 'test'], true) ? 1 : max(1, min(50, (int) ($input['quantity'] ?? 1))),
             'location_id' => (int) ($input['location_id'] ?? 0), 'coupon' => $this->code($input), 'name' => trim(Str::limit((string) ($input['name'] ?? ''), 40, '')),
         ]);
 
-        return $this->orders->buy($user, $product, $clean + ($product->type === 'custom' ? $this->custom($product->custom ?? [], $input) : []));
+        return [$product, $clean + ($product->type === 'custom' ? $this->custom($product->custom ?? [], $input) : [])];
     }
 
     /** @param array<string,mixed> $input */

@@ -21,10 +21,12 @@
     --color-faint: var(--faint);
     --color-primary: var(--primary);
     --color-primary-soft: color-mix(in oklab, var(--primary) 11%, var(--surface));
+    --color-on-primary: var(--on-primary);
 }
 
 :root {
     --primary: #6366f1;
+    --on-primary: #fff;
     --canvas: #f5f6fa;
     --surface: #fff;
     --raised: #f3f4f9;
@@ -114,3 +116,40 @@
     .docs-code > span { display: block; padding: 9px 14px; font-size: 12px; color: #9aa1bd; border-bottom: 1px solid #262a3a } .docs-code > button { position: absolute; inset-inline-end: 8px; top: 6px; font-size: 12px; padding: 2px 10px; border-radius: 8px; color: #c8cde2; background: #262a3a }
     .docs-code pre { overflow: auto; max-height: 420px; padding: 14px; font-size: 12.5px; line-height: 1.7; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: left }
 }
+
+/* مینی‌اپ: رنگ‌ها از پوسته تلگرام خود کاربر می‌آیند و فقط وقتی تلگرام رنگی نداده باشد مقدار پیش‌فرض دیده می‌شود */
+body.mini {
+    --primary: var(--tg-theme-button-color, #6366f1);
+    --on-primary: var(--tg-theme-button-text-color, #fff);
+    --canvas: var(--tg-theme-secondary-bg-color, #f1f2f6);
+    --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #fff));
+    --ink: var(--tg-theme-text-color, #14161f);
+    --soft: color-mix(in oklab, var(--ink) 68%, var(--surface));
+    --faint: var(--tg-theme-hint-color, #8b90a5);
+    --raised: color-mix(in oklab, var(--ink) 6%, var(--surface));
+    --line: var(--tg-theme-section-separator-color, color-mix(in oklab, var(--ink) 10%, var(--surface)));
+    --fill: var(--surface); /* زمینه ورودی و دکمه ساده؛ داخل کارت و پنجره تیره‌تر می‌شود تا دیده شود */
+    font-feature-settings: normal; font-size: 15px; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: manipulation;
+}
+.dark body.mini { --canvas: var(--tg-theme-secondary-bg-color, #0f1016); --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #181a24)); --ink: var(--tg-theme-text-color, #eef0f8) }
+@layer components {
+    .mini input, .mini textarea, .mini .mini-html, .mini .select { user-select: text }
+    .mini .card { border-radius: 22px; border-color: transparent }
+    .mini .card, .mini [role='dialog'], .mini [role='alertdialog'] { --fill: var(--raised) }
+    .mini .input { border-radius: 16px; background: var(--fill); border-color: transparent }
+    .fill { background: var(--fill) }
+    .hero { border-radius: 26px; padding: 22px 20px; color: #fff; background: radial-gradient(120% 140% at 100% 0, color-mix(in oklab, var(--brand) 78%, #fff) 0, transparent 55%), linear-gradient(200deg, var(--brand), color-mix(in oklab, var(--brand) 68%, #0b0d1c)) }
+    .bank-card { border-radius: 24px; padding: 20px 22px; color: #fff; background: radial-gradient(130% 120% at 0 0, #4f5b93 0, transparent 60%), linear-gradient(150deg, #2b3158, #11142a); box-shadow: 0 18px 40px -22px rgb(17 20 42 / 80%) }
+    .big { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; gap: 8px; border-radius: 17px; padding: 0 16px; font-size: 15.5px; font-weight: 700; transition: opacity .15s, transform .08s } .big:active:not(:disabled) { transform: scale(.985); opacity: .9 } .big:disabled { opacity: .5 }
+    .big-primary { background: var(--primary); color: var(--on-primary) } .big-plain { background: var(--fill); color: var(--ink) } .big-tint { background: color-mix(in oklab, var(--primary) 15%, var(--surface)); color: color-mix(in oklab, var(--primary) 85%, var(--ink)) } .big-danger { background: #e11d48; color: #fff }
+    .chips { display: flex; gap: 8px; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none } .chips::-webkit-scrollbar { display: none }
+    .chip { display: inline-flex; min-height: 40px; align-items: center; gap: 6px; white-space: nowrap; border-radius: 99px; padding: 0 16px; font-size: 14px; font-weight: 500; background: var(--fill); color: var(--soft); border: 1.5px solid transparent; transition: background .15s, color .15s } .chip.on { background: var(--primary-tint, color-mix(in oklab, var(--primary) 14%, var(--surface))); color: color-mix(in oklab, var(--primary) 85%, var(--ink)); border-color: var(--primary); font-weight: 700 } .chip-sm { min-height: 34px; padding: 0 13px; font-size: 13px }
+    .action-bar { position: sticky; bottom: 0; z-index: 10; margin: 20px -16px -16px; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--canvas) 78%, transparent) }
+    .range { width: 100%; height: 34px; accent-color: var(--primary); cursor: pointer }
+    .mini-html { word-break: break-word } .mini-html a { color: var(--tg-theme-link-color, var(--primary)); font-weight: 500 } .mini-html code { font-family: ui-monospace, Menlo, monospace; font-size: .92em; background: var(--raised); border-radius: 6px; padding: 1px 6px } .mini-html blockquote { border-inline-start: 3px solid var(--primary); padding-inline-start: 12px; margin: 6px 0 }
+    .celebrate { animation: celebrate .55s cubic-bezier(.2, 1.4, .4, 1) }
+}
+@keyframes celebrate { from { transform: scale(.3); opacity: 0 } }
+.push-enter-active, .pop-back-enter-active { transition: opacity .18s, transform .22s cubic-bezier(.2, .8, .3, 1) } .push-leave-active, .pop-back-leave-active { transition: opacity .09s } .push-leave-to, .pop-back-leave-to { opacity: 0 } .push-enter-from { opacity: 0; transform: translateX(-22px) } .pop-back-enter-from { opacity: 0; transform: translateX(22px) }
+.sheet-enter-active { transition: transform .3s cubic-bezier(.2, .9, .3, 1) } .sheet-leave-active { transition: transform .2s ease-in } .sheet-enter-from, .sheet-leave-to { transform: translateY(100%) }
+.toast-enter-active, .toast-leave-active { transition: opacity .2s, transform .25s } .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-16px) }

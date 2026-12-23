@@ -11,7 +11,7 @@ final class SettingsSchema
 {
     /** تنظیم‌هایی که مدیر محدود به یک ربات (مثل نماینده) می‌تواند برای ربات خودش عوض کند؛ بقیه روی کل مجموعه یا هزینه‌ها اثر دارند. */
     public const PER_BOT = [
-        'general.brand', 'general.support', 'general.channel', 'general.maintenance', 'bot.*', 'shop.order_ttl', 'shop.choose_location', 'services.user_toggle', 'services.user_revoke', 'services.user_transfer', 'services.user_location', 'services.location_price', 'services.gb_price', 'services.day_price', 'services.auto_renew',
+        'general.brand', 'general.support', 'general.channel', 'general.maintenance', 'bot.*', 'mini.*', 'shop.order_ttl', 'shop.choose_location', 'services.user_toggle', 'services.user_revoke', 'services.user_transfer', 'services.user_location', 'services.location_price', 'services.gb_price', 'services.day_price', 'services.auto_renew',
         'test.*', 'subscription.title', 'subscription.interval', 'wallet.*', 'payments.ttl', 'invoice.*', 'referral.*', 'loyalty.*', 'reseller.requests', 'notify.*',
     ];
 
@@ -39,6 +39,9 @@ final class SettingsSchema
                 Field::toggle('bot.captcha', 'کپچا برای کاربران جدید'),
                 Field::number('bot.rate_limit', 'حداکثر پیام هر کاربر در دقیقه')->default(40),
                 Field::textarea('bot.terms', 'قوانین استفاده')->full(),
+                Field::toggle('mini.enabled', 'مینی‌اپ روشن باشد')->default(true)->tab('مینی‌اپ')->help('نسخه تصویری ربات که داخل تلگرام باز می‌شود: خرید، مدیریت سرویس، کیف پول و پشتیبانی.'),
+                Field::toggle('mini.menu', 'دکمه کنار کادر پیام')->default(true)->tab('مینی‌اپ')->showIf('mini.enabled', true)->help('اگر خاموش باشد، تلگرام به‌جای آن فهرست دستورها را نشان می‌دهد. برای دکمه داخل منو، در منوساز یک دکمه از نوع «مینی‌اپ» بسازید.'),
+                Field::text('mini.button', 'متن این دکمه')->default('پنل من')->rules('max:30')->tab('مینی‌اپ')->showIf('mini.enabled', true),
             ]],
             'shop' => ['label' => 'فروش', 'icon' => 'storefront', 'color' => 'orange', 'fields' => [
                 Field::number('shop.order_ttl', 'مهلت پرداخت سفارش')->suffix('دقیقه')->default(60),

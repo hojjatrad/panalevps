@@ -50,6 +50,15 @@ final class OrderController
         return response()->json(['product' => $this->present->product($session->user, $product, true)]);
     }
 
+    /** قیمت پیش از ثبت سفارش؛ پلن دلخواه و تخفیف تعداد با همین محاسبه می‌شوند. */
+    public function quote(Request $request, ClientSession $session, int $id): JsonResponse
+    {
+        $data = $request->validate(['quantity' => ['nullable', 'integer', 'min:1', 'max:50'], 'gb' => ['nullable', 'integer', 'min:1'], 'days' => ['nullable', 'integer', 'min:1'], 'coupon' => ['nullable', 'string', 'max:40']]);
+        $quote = $this->checkout->quote($session->user, ['product_id' => $id] + $data);
+
+        return response()->json(['subtotal' => $quote->subtotal, 'discount' => $quote->discount, 'total' => $quote->total, 'lines' => $quote->lines]);
+    }
+
     public function index(ClientSession $session): JsonResponse
     {
         return response()->json(['orders' => $this->orders->recent($session->user, 50)->map(fn (Order $o): array => $this->present->order($o))]);
@@ -93,6 +102,17 @@ final class OrderController
         }
 
         return response($invoice->render($order), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$invoice->name($order).'"']);
+    }
+
+    /** مرورگر داخلی تلگرام فایل را ذخیره نمی‌کند؛ مینی‌اپ این لینک را در مرورگر گوشی باز می‌کند. */
+    public function invoiceLink(ClientSession $session, InvoicePdf $invoice, int $id): JsonResponse
+    {
+        $order = $this->find($session, $id);
+        if (! $invoice->available($order)) {
+            throw ApiException::notFound('فاکتور این سفارش');
+        }
+
+        return response()->json(['url' => FileController::link('invoice', $order->id), 'expires_in' => FileController::MINUTES * 60]);
     }
 
     public function coupon(Request $request, ClientSession $session, int $id): JsonResponse

@@ -70,6 +70,7 @@ MD;
 
         $s->on('get', '/shop', ['tag' => 'فروشگاه', 'summary' => 'برندها، دسته‌ها و محصولات با قیمت همین کاربر', 'returns' => ['brands' => [['id' => 'integer', 'name' => 'string', 'description' => 'string?', 'color' => 'string?']], 'categories' => [['id' => 'integer', 'parent_id' => 'integer?', 'brand_id' => 'integer?', 'name' => 'string', 'emoji' => 'string?', 'description' => 'string?']], 'products' => '#Product[]'], 'errors' => [403 => 'owner_only']]);
         $s->on('get', '/products/{id}', ['tag' => 'فروشگاه', 'summary' => 'یک محصول همراه لوکیشن‌ها', 'returns' => ['product' => '#Product'], 'errors' => [403 => 'owner_only']]);
+        $s->on('get', '/products/{id}/quote', ['tag' => 'فروشگاه', 'summary' => 'قیمت نهایی پیش از ثبت سفارش', 'description' => 'برای پلن دلخواه `gb` و `days` لازم است.', 'query' => ['quantity?' => 'integer', 'gb?' => 'integer', 'days?' => 'integer', 'coupon?' => 'string'], 'returns' => ['subtotal' => 'integer', 'discount' => 'integer', 'total' => 'integer', 'lines' => [['label' => 'string', 'amount' => 'integer']]], 'errors' => [403 => 'owner_only', 422 => 'مقدار خارج از محدوده یا کد تخفیف نامعتبر']]);
         $s->on('get', '/orders', ['tag' => 'فروشگاه', 'summary' => 'سفارش‌های اخیر', 'returns' => $page('orders', 'Order'), 'errors' => [403 => 'owner_only']]);
         $s->on('post', '/orders', ['tag' => 'فروشگاه', 'summary' => 'ثبت سفارش', 'description' => 'سفارش پس از پرداخت انجام می‌شود. حساب یک سرویس فقط renew، volume و days همان سرویس را می‌تواند بفرستد.', 'status' => 201, 'returns' => ['order' => '#Checkout'], 'errors' => [403 => 'owner_only'], 'body' => [
             'type' => 'enum:new,renew,volume,days,location,gift_card', 'product_id?' => 'integer?|برای new لازم است؛ در renew خالی یعنی همان پلن', 'service_id?' => 'integer?|برای همه به‌جز new و gift_card', 'quantity?' => 'integer?', 'gb?' => 'integer?|پلن دلخواه', 'days?' => 'integer?|پلن دلخواه',
@@ -77,6 +78,7 @@ MD;
         ]]);
         $s->on('get', '/orders/{id}', ['tag' => 'فروشگاه', 'summary' => 'سفارش، مبلغ قابل پرداخت و روش‌های پرداخت', 'returns' => ['order' => '#Checkout']]);
         $s->on('get', '/orders/{id}/invoice', ['tag' => 'فروشگاه', 'summary' => 'فاکتور PDF', 'description' => 'فقط وقتی `has_invoice` در سفارش `true` است.', 'binary' => 'application/pdf']);
+        $s->on('get', '/orders/{id}/invoice/link', ['tag' => 'فروشگاه', 'summary' => 'لینک موقت فاکتور', 'description' => 'لینک بدون توکن در مرورگر باز می‌شود و پس از یک ساعت از کار می‌افتد.', 'returns' => ['url' => 'uri', 'expires_in' => 'integer|ثانیه']]);
         $s->on('post', '/orders/{id}/coupon', ['tag' => 'فروشگاه', 'summary' => 'ثبت کد تخفیف؛ مقدار خالی آن را برمی‌دارد', 'body' => ['coupon?' => 'string?'], 'returns' => ['order' => '#Checkout'], 'errors' => [409 => 'سفارش دیگر باز نیست (order_closed)']]);
         $s->on('post', '/orders/{id}/pay', ['tag' => 'فروشگاه', 'summary' => 'پرداخت سفارش', 'description' => 'بدون `method_id` از کیف پول پرداخت می‌شود (پاسخ ۲۰۰ همراه order) و با `method_id` پرداخت تازه ساخته می‌شود (پاسخ ۲۰۱ همراه payment). بخشی از مبلغ که در کیف پول هست خودکار استفاده می‌شود.', 'body' => ['method_id?' => 'integer?'], 'returns' => ['order?' => '#Order', 'balance?' => 'integer?', 'payment?' => '#Payment'], 'errors' => [403 => 'owner_only', 409 => 'order_closed']]);
         $s->on('delete', '/orders/{id}', ['tag' => 'فروشگاه', 'summary' => 'لغو سفارش پرداخت‌نشده', 'errors' => [409 => 'order_closed']]);
@@ -145,7 +147,7 @@ MD;
             ->schema('Points', ['count' => 'integer', 'value' => 'integer|ارزش همه امتیازها به تومان', 'min' => 'integer|حداقل امتیاز برای تبدیل'])
             ->schema('Transaction', ['id' => 'integer', 'type' => 'string', 'type_label' => 'string', 'amount' => 'integer|منفی یعنی برداشت', 'balance_after' => 'integer', 'description' => 'string?', 'created_at' => 'datetime'])
             ->schema('Ticket', $ticket)
-            ->schema('TicketDetail', [...$ticket, 'messages' => [['id' => 'integer', 'from' => 'enum:user,support', 'body' => 'string?', 'file' => '#File?', 'created_at' => 'datetime']]])->schema('File', ['type' => 'string?'])
+            ->schema('TicketDetail', [...$ticket, 'messages' => [['id' => 'integer', 'from' => 'enum:user,support', 'body' => 'string?', 'file' => '#File?', 'created_at' => 'datetime']]])->schema('File', ['type' => 'string?|photo، document، video، voice یا audio', 'url' => 'uri|لینک موقت (یک ساعت) که بدون توکن در مرورگر باز می‌شود'])
             ->schema('Notice', ['id' => 'integer', 'title' => 'string', 'body' => 'string?', 'level' => 'string', 'created_at' => 'datetime'])
             ->schema('Reward', ['id' => 'integer', 'type' => 'enum:wheel,join_reward,lottery', 'name' => 'string', 'description' => 'string?', 'ends_at' => 'datetime?', 'can_claim' => 'boolean', 'prizes?' => 'string[]', 'amount?' => 'integer', 'channel_url?' => 'uri', 'tickets?' => 'integer', 'min_order?' => 'integer', 'winners?' => 'integer']);
     }

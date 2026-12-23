@@ -7,9 +7,8 @@ namespace App\Http\Controllers\Panel;
 use App\Exceptions\ShopException;
 use App\Models\Payment;
 use App\Models\TicketMessage;
-use App\Telegram\Api\TelegramClient;
-use App\Telegram\Api\TelegramException;
-use finfo;
+use App\Services\Media\PrivateFile;
+use App\Services\Support\TicketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -44,43 +43,16 @@ final class FileController extends Controller
         $admin = $this->need('payments.view');
         $payment = Payment::query()->when(! empty($admin->bot_ids), fn ($q) => $q->whereIn('bot_id', (array) $admin->bot_ids))->findOrFail($id);
 
-        return $this->serve((string) $payment->receipt);
+        return PrivateFile::response($payment->receipt);
     }
 
-    /** پیوست تیکت روی تلگرام است؛ یک بار دانلود و نگهداری می‌شود. */
-    public function ticket(int $id): Response
+    public function ticket(TicketService $tickets, int $id): Response
     {
         $admin = $this->need('tickets.view');
         $message = TicketMessage::query()->with('ticket.user.bot')->findOrFail($id);
-        $bot = $message->ticket?->user?->bot;
-        if ($bot === null || ! $admin->canAccessBot($message->ticket?->bot_id)) {
-            abort(404);
-        }
-        if ($message->file_path === null && $message->file_id !== null) {
-            try {
-                $content = TelegramClient::for($bot)->download($message->file_id, 20_971_520);
-            } catch (TelegramException) {
-                abort(404);
-            }
-            $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: '';
-            $path = 'tickets/'.$message->ticket_id.'/'.Str::random(32).'.'.(self::TYPES[$mime] ?? 'bin');
-            Storage::disk('local')->put($path, $content);
-            $message->update(['file_path' => $path]);
-        }
+        abort_unless($admin->canAccessBot($message->ticket?->bot_id), 404);
 
-        return $this->serve((string) $message->file_path);
-    }
-
-    private function serve(string $path): Response
-    {
-        $disk = Storage::disk('local');
-        if ($path === '' || str_contains($path, '..') || ! $disk->exists($path)) {
-            abort(404);
-        }
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-        $inline = in_array($extension, ['jpg', 'png', 'webp', 'gif', 'pdf'], true);
-
-        return response()->file($disk->path($path), ['Content-Type' => array_flip(self::TYPES)[$extension] ?? 'application/octet-stream', 'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.basename($path).'"', 'Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+        return PrivateFile::response($tickets->attachment($message));
     }
 
     /** فایل‌های عمومی (لوگو و عکس منو). به symlink نیاز ندارد، چون روی بعضی هاست‌ها ساخته نمی‌شود. */

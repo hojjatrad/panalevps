@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Presenters;
 
+use App\Http\Controllers\Api\Client\FileController;
 use App\Models\Category;
 use App\Models\Faq;
 use App\Models\Location;
@@ -169,7 +170,7 @@ final class ClientPresenter
     /** @return array<string,mixed> */
     public static function message(TicketMessage $m): array
     {
-        return ['id' => $m->id, 'from' => $m->sender === 'admin' ? 'support' : 'user', 'body' => $m->body, 'file' => $m->file_id !== null || $m->file_path !== null ? ['type' => $m->file_type] : null, 'created_at' => self::time($m->created_at)];
+        return ['id' => $m->id, 'from' => $m->sender === 'admin' ? 'support' : 'user', 'body' => $m->body, 'file' => $m->file_id !== null || $m->file_path !== null ? ['type' => $m->file_type, 'url' => FileController::link('attachment', $m->id)] : null, 'created_at' => self::time($m->created_at)];
     }
 
     /** @return array<string,mixed> */

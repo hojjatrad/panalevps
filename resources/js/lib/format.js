@@ -4,7 +4,8 @@ const AR = '٠١٢٣٤٥٦٧٨٩'
 export const fa = (value) => String(value ?? '').replace(/\d/g, (d) => FA[d])
 export const en = (value) => String(value ?? '').replace(/[۰-۹]/g, (d) => FA.indexOf(d)).replace(/[٠-٩]/g, (d) => AR.indexOf(d))
 export const group = (value) => String(value ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, '٬')
-export const num = (value) => (value < 0 ? '−' : '') + fa(group(Math.abs(Math.round(value || 0))))
+// علامت منفی در متن راست‌به‌چپ بدون این جداکننده‌ها به سمت اشتباه عدد می‌پرد
+export const num = (value) => (value < 0 ? `\u2066−${fa(group(Math.abs(Math.round(value))))}\u2069` : fa(group(Math.round(value || 0))))
 export const money = (value) => `${num(value)} تومان`
 
 /** عدد کوتاه برای نمودار و کارت: ۱٫۲ میلیون */
