@@ -4,7 +4,18 @@
 FROM composer:2 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress --prefer-dist --ignore-platform-reqs
+# codeload.github.com گاهی با 429 پاسخ می‌دهد؛ چند بار تلاش کن و در آخر از source استفاده کن
+RUN set -e; \
+    ok=0; \
+    for i in 1 2 3 4 5; do \
+        if composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress --prefer-dist --ignore-platform-reqs; then ok=1; break; fi; \
+        echo "codeload مشغول است؛ $((i*15)) ثانیه صبر و تلاش دوباره…"; \
+        sleep $((i*15)); \
+    done; \
+    if [[ "$ok" != 1 ]]; then \
+        echo "دانلود dist پایدار ممکن نشد؛ نصب از source"; \
+        composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress --prefer-source --ignore-platform-reqs; \
+    fi
 COPY . .
 # فاکتور فارسی با وزیرمتن ساخته می‌شود؛ حدود ۹۰ مگابایت فونت همراه mPDF لازم نیست
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts --ignore-platform-reqs \
