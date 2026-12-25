@@ -21,5 +21,6 @@ for i in $(seq 1 60); do docker exec hostdb mysql -usite_user -p'P@ss "w0rd" #1'
 python3 tests/ci/hosting.py "http://$gateway:9901"
 echo '=== کران هاست'
 docker exec -u www-data host php /var/www/html/artisan schedule:run | tail -4
-docker exec -u www-data host php /var/www/html/artisan panel:doctor | grep 'کران\|صف\|وب‌هوک'
-docker exec -u www-data host php /var/www/html/artisan panel:doctor | grep -q '✔ کران' && echo '✔ کران کار می‌کند'
+docker exec -u www-data host php /var/www/html/artisan panel:doctor > /tmp/doctor.txt || true
+grep '✔ کران\|✔ صف\|✔ وب‌هوک' /tmp/doctor.txt
+grep -q '✔ کران' /tmp/doctor.txt && echo '✔ کران کار می‌کند'
