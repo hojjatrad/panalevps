@@ -41,7 +41,14 @@ find "$stage/bootstrap/cache" -type f ! -name .gitignore -delete
     fi
 done
 
-composer install --working-dir="$stage" --no-dev --classmap-authoritative --no-interaction --no-progress --no-scripts ${COMPOSER_FLAGS:-}
+# codeload.github.com گاهی با 429 پاسخ می‌دهد؛ چند بار تلاش کن
+ok=0
+for i in 1 2 3 4 5; do
+    if composer install --working-dir="$stage" --no-dev --classmap-authoritative --no-interaction --no-progress --no-scripts ${COMPOSER_FLAGS:-}; then ok=1; break; fi
+    echo "codeload مشغول است؛ $((i*15)) ثانیه صبر و تلاش دوباره…"
+    sleep $((i*15))
+done
+[[ "$ok" == 1 ]] || { echo "composer install بعد از ۵ تلاش ممکن نشد" >&2; exit 1; }
 (cd "$stage" && php artisan package:discover --ansi >/dev/null)
 (cd "$stage" && php artisan panel:doctor --package)
 rm -f "$stage/bootstrap/cache/config.php" "$stage"/bootstrap/cache/routes-*.php
