@@ -19,7 +19,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'bcmath, gd, intl, zip', coverage: none }
-      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: |
+          for i in 1 2 3 4; do
+            composer install --no-interaction --no-progress --prefer-dist && exit 0
+            echo "codeload مشغول است؛ $((i*20)) ثانیه صبر و تلاش دوباره…"
+            sleep $((i*20))
+          done
+          exit 1
       - run: bash .github/run.sh php vendor/bin/pint --test
       - run: bash .github/run.sh php vendor/bin/phpstan analyse --memory-limit=3G --no-progress
 
@@ -43,7 +49,13 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_mysql, pdo_sqlite, xmlreader, xmlwriter, zip
           coverage: none
-      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: |
+          for i in 1 2 3 4; do
+            composer install --no-interaction --no-progress --prefer-dist && exit 0
+            echo "codeload مشغول است؛ $((i*20)) ثانیه صبر و تلاش دوباره…"
+            sleep $((i*20))
+          done
+          exit 1
       - name: Start database
         if: matrix.db != 'sqlite'
         run: |
@@ -111,5 +123,11 @@ jobs:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'bcmath, gd, intl, mysqli, pdo_sqlite, zip', coverage: none, tools: wp-cli }
-      - run: composer install --no-interaction --no-progress --prefer-dist --no-dev
+      - run: |
+          for i in 1 2 3 4; do
+            composer install --no-interaction --no-progress --prefer-dist --no-dev && exit 0
+            echo "codeload مشغول است؛ $((i*20)) ثانیه صبر و تلاش دوباره…"
+            sleep $((i*20))
+          done
+          exit 1
       - run: bash .github/run.sh bash tests/ci/woocommerce.sh

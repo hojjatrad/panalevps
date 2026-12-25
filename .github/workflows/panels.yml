@@ -27,7 +27,13 @@ jobs:
       - uses: actions/setup-python@v6
         if: matrix.panel == 'hiddify'
         with: { python-version: '3.13' }
-      - run: composer install --no-interaction --no-progress --prefer-dist --no-dev
+      - run: |
+          for i in 1 2 3 4; do
+            composer install --no-interaction --no-progress --prefer-dist --no-dev && exit 0
+            echo "codeload مشغول است؛ $((i*20)) ثانیه صبر و تلاش دوباره…"
+            sleep $((i*20))
+          done
+          exit 1
         env:
           COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
       - run: bash .github/run.sh timeout -k 10 700 bash tests/ci/panels.sh ${{ matrix.panel }}
