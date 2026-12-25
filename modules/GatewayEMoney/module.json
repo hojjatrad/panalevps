@@ -1,0 +1,1 @@
+{"id":"gateway-emoney","name":"پول الکترونیک","version":"1.0.0","type":"gateway","description":"Perfect Money، Payeer و WebMoney","core":">=1.0.0","namespace":"Modules\\GatewayEMoney\\","gateways":["Modules\\GatewayEMoney\\PerfectMoney","Modules\\GatewayEMoney\\Payeer","Modules\\GatewayEMoney\\WebMoney"],"icon":"coins","color":"amber"}

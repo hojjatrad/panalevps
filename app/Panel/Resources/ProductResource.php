@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Panel\Resources;
+
+use App\Core\Support\Fa;
+use App\Enums\ServiceStatus;
+use App\Models\Category;
+use App\Models\Inbound;
+use App\Models\Product;
+use App\Models\Server;
+use App\Models\Service;
+use App\Panel\Action;
+use App\Panel\Column;
+use App\Panel\Field;
+use App\Panel\Filter;
+use App\Panel\Resource;
+use App\Services\Vpn\InboundService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+
+final class ProductResource extends Resource
+{
+    public static function key(): string
+    {
+        return 'products';
+    }
+
+    public static function model(): string
+    {
+        return Product::class;
+    }
+
+    public static function label(): string
+    {
+        return 'محصول';
+    }
+
+    public static function plural(): string
+    {
+        return 'محصولات';
+    }
+
+    public static function permission(): string
+    {
+        return 'catalog';
+    }
+
+    public static function icon(): string
+    {
+        return 'package';
+    }
+
+    public static function color(): string
+    {
+        return 'orange';
+    }
+
+    public static function help(): string
+    {
+        return 'پلن‌های فروش. هر محصول باید به حداقل یک سرور فعال وصل باشد.';
+    }
+
+    public static function sortable(): bool
+    {
+        return true;
+    }
+
+    public function fields(?Model $record): array
+    {
+        $fixed = ['volume', 'time', 'unlimited', 'test', 'dedicated'];
+
+        return [
+            Field::text('name', 'نام محصول')->required()->rules('max:100')->placeholder('۳۰ گیگ یک‌ماهه'), Field::select('type', 'نوع پلن', Product::TYPES)->required()->default('volume'),
+            Field::relation('category_id', 'دسته', Category::class)->required()->default($record === null && Category::query()->count() === 1 ? Category::query()->value('id') : null), Field::gb('volume_bytes', 'حجم')->suffix('گیگابایت')->default(0)->showIf('type', 'volume', 'test', 'dedicated')->help('صفر یعنی نامحدود'),
+            Field::number('days', 'مدت')->suffix('روز')->default(30)->showIf('type', ...$fixed)->help('صفر یعنی نامحدود'), Field::number('device_limit', 'محدودیت دستگاه همزمان')->default(0)->help('صفر یعنی بدون محدودیت. فقط در پنل‌هایی که پشتیبانی می‌کنند اعمال می‌شود.'),
+            Field::money('price', 'قیمت')->default(0)->showIf('type', 'volume', 'time', 'unlimited', 'dedicated', 'test')->suffix('تومان'),
+            Field::money('custom.gb_price', 'قیمت هر گیگ')->showIf('type', 'custom')->required()->suffix('تومان'), Field::money('custom.day_price', 'قیمت هر روز')->showIf('type', 'custom')->default(0)->suffix('تومان'),
+            Field::number('custom.min_gb', 'حداقل حجم')->showIf('type', 'custom')->default(5)->suffix('گیگ'), Field::number('custom.max_gb', 'حداکثر حجم')->showIf('type', 'custom')->default(500)->suffix('گیگ'),
+            Field::number('custom.min_days', 'حداقل مدت')->showIf('type', 'custom')->default(30)->suffix('روز'), Field::number('custom.max_days', 'حداکثر مدت')->showIf('type', 'custom')->default(365)->suffix('روز'),
+            Field::make('servers', 'servers', 'سرورها')->rules('array', 'max:200')->virtual()->full()->tab('سرورها')->help('سرویس روی یکی از این سرورها ساخته می‌شود. اگر چند Inbound انتخاب نشود، اولین Inbound سرور استفاده می‌شود.')->with('servers', $this->serverOptions()),
+            Field::toggle('options.start_on_first_use', 'زمان از اولین اتصال شروع شود')->tab('سرورها'), Field::select('options.flow', 'Flow', ['' => 'طبق تنظیم سرور', 'xtls-rprx-vision' => 'xtls-rprx-vision'])->default('')->tab('سرورها'),
+            Field::money('sale_price', 'قیمت فروش ویژه')->tab('تخفیف')->suffix('تومان')->rules('nullable'), Field::date('sale_from', 'شروع فروش ویژه')->tab('تخفیف'), Field::date('sale_until', 'پایان فروش ویژه')->tab('تخفیف'),
+            Field::repeater('quantity_discounts', 'تخفیف پلکانی تعداد', [Field::number('min', 'از چند عدد')->required()->rules('min:2'), Field::number('percent', 'درصد تخفیف')->required()->rules('max:100')])->tab('تخفیف')->full(),
+            Field::decimal('price_usd', 'قیمت ارزی (تتر)')->tab('قیمت پیشرفته')->help('اگر پر شود، قیمت تومانی با نرخ لحظه‌ای تتر حساب می‌شود.'), Field::money('cost', 'هزینه خرید شما')->default(0)->tab('قیمت پیشرفته')->suffix('تومان')->help('برای محاسبه سود در گزارش‌ها'),
+            Field::money('options.gb_price', 'قیمت هر گیگ اضافه')->tab('قیمت پیشرفته')->suffix('تومان')->help('خالی یعنی طبق تنظیمات عمومی'), Field::money('options.day_price', 'قیمت هر روز اضافه')->tab('قیمت پیشرفته')->suffix('تومان'),
+            Field::number('stock', 'موجودی')->tab('محدودیت‌ها')->help('خالی یعنی نامحدود'), Field::number('max_per_user', 'سقف خرید هر کاربر')->tab('محدودیت‌ها')->help('خالی یعنی نامحدود'),
+            Field::select('audience', 'چه کسانی ببینند', ['all' => 'همه', 'reseller' => 'فقط نمایندگان'])->default('all')->tab('محدودیت‌ها'), $this->botField()->tab('محدودیت‌ها'),
+            Field::textarea('description', 'توضیح')->full()->rules('max:1500'), ...Field::schedule(),
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function serverOptions(): array
+    {
+        return array_values(Server::query()->with(['location', 'inbounds' => fn ($q) => $q->whereNull('missing_at')->orderBy('sort')->orderBy('id')])->orderBy('sort')->limit(300)->get()->map(function (Server $s): array {
+            $types = array_column((array) ($s->structure['inbounds'] ?? []), 'id', 'id');
+
+            return ['id' => $s->id, 'name' => $s->name, 'location' => $s->location?->label(), 'active' => $s->is_active, 'inbounds' => $s->inbounds->map(fn (Inbound $i): array => ['id' => $types[$i->remote_id] ?? $i->remote_id, 'name' => $i->name, 'protocol' => (string) $i->protocol, 'off' => ! $i->sells()])->all(), 'label' => $s->structure['label'] ?? 'Inbound'];
+        })->all());
+    }
+
+    public function extraValues(?Model $record): array
+    {
+        /** @var Product|null $record */
+        return ['servers' => $record === null ? [] : $record->servers()->get()->map(fn (Server $s): array => ['id' => $s->id, 'inbounds' => InboundService::chosen($s->getRelationValue('pivot'))])->all()];
+    }
+
+    public function saving(array $data, ?Model $record): array
+    {
+        $type = $data['type'] ?? $record?->getAttribute('type');
+        if ($type === 'unlimited' || $type === 'time') {
+            $data['volume_bytes'] = 0;
+        }
+        if (($data['sale_price'] ?? null) === 0) {
+            $data['sale_price'] = null;
+        }
+        if (isset($data['quantity_discounts']) && $data['quantity_discounts'] === []) {
+            $data['quantity_discounts'] = null;
+        }
+
+        return $data;
+    }
+
+    public function saved(Model $record, array $input, bool $created): void
+    {
+        if (! array_key_exists('servers', $input)) {
+            return;
+        }
+        $sync = [];
+        foreach ((array) $input['servers'] as $row) {
+            $id = (int) (is_array($row) ? ($row['id'] ?? 0) : $row);
+            if ($id > 0) {
+                $sync[$id] = ['inbounds' => is_array($row) && ! empty($row['inbounds']) ? json_encode(array_values((array) $row['inbounds'])) : null];
+            }
+        }
+        /** @var Product $record */
+        $record->servers()->sync(array_intersect_key($sync, array_flip(Server::query()->whereKey(array_keys($sync))->pluck('id')->all())));
+    }
+
+    public function duplicated(Model $copy, Model $original): void
+    {
+        if (! $copy instanceof Product || ! $original instanceof Product) {
+            return;
+        }
+        foreach ($original->servers()->get() as $server) {
+            $copy->servers()->attach($server->id, ['inbounds' => $server->getRelationValue('pivot')?->getAttribute('inbounds')]);
+        }
+    }
+
+    public function notDuplicated(): array
+    {
+        return ['sold_count', 'category', 'servers_count'];
+    }
+
+    public function columns(): array
+    {
+        return [
+            Column::text('name', 'نام')->sortable(), Column::badge('type', 'نوع', array_map(fn (string $l): array => [$l, 'orange'], Product::TYPES))->secondary(), Column::text('category', 'دسته')->value(fn (Product $p): ?string => $p->category?->name),
+            Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
+            Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), Column::number('sold_count', 'فروش')->sortable()->secondary(), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
+        ];
+    }
+
+    public function query(Builder $query): void
+    {
+        $query->withCount('servers');
+    }
+
+    public function with(): array
+    {
+        return ['bot', 'category'];
+    }
+
+    public function filters(): array
+    {
+        return [Filter::make('category_id', 'دسته', fn (): array => Category::query()->limit(300)->pluck('name', 'id')->all()), Filter::make('type', 'نوع', Product::TYPES), Filter::make('server', 'سرور', fn (): array => Server::query()->limit(300)->pluck('name', 'id')->all(), fn ($q, string $v) => $q->whereHas('servers', fn ($s) => $s->where('servers.id', $v))), $this->botFilter()];
+    }
+
+    public function actions(): array
+    {
+        return [
+            Action::make('price', 'تغییر قیمت', 'currency-circle-dollar', function (Product $p, array $in): string {
+                $factor = 1 + ((float) $in['percent'] * ($in['direction'] === 'down' ? -1 : 1)) / 100;
+                $round = max(1, (int) ($in['round'] ?? 1000));
+                $new = fn (?int $v): ?int => $v === null ? null : max(0, (int) (round($v * $factor / $round) * $round));
+                $p->update(['price' => $new($p->price), 'sale_price' => $new($p->sale_price), ...($p->type === 'custom' ? ['custom' => [...($p->custom ?? []), 'gb_price' => $new((int) ($p->custom['gb_price'] ?? 0)), 'day_price' => $new((int) ($p->custom['day_price'] ?? 0))]] : [])]);
+
+                return 'قیمت تغییر کرد.';
+            })->fields(Field::select('direction', 'جهت', ['up' => 'افزایش', 'down' => 'کاهش'])->required()->default('up'), Field::decimal('percent', 'درصد')->required()->rules('max:90'), Field::number('round', 'گرد کردن به')->default(1000)->suffix('تومان'))->bulk(true),
+            Action::make('attach', 'وصل کردن به سرور', 'hard-drives', function (Product $p, array $in): string {
+                $p->servers()->syncWithoutDetaching([(int) $in['server_id']]);
+
+                return 'سرور وصل شد.';
+            })->fields(Field::relation('server_id', 'سرور', Server::class)->required())->bulk(true),
+        ];
+    }
+
+    public function dependents(Model $record): array
+    {
+        return ['سرویس فعال' => Service::query()->where('product_id', $record->getKey())->whereIn('status', [ServiceStatus::Active, ServiceStatus::OnHold, ServiceStatus::Pending])->count()];
+    }
+
+    public function moveTargets(Model $record): array
+    {
+        return Product::query()->whereKeyNot($record->getKey())->where('type', '!=', 'test')->limit(300)->pluck('name', 'id')->all();
+    }
+
+    /** سرویس‌ها فقط از نظر پلن تمدید منتقل می‌شوند؛ حجم و زمان فعلی‌شان عوض نمی‌شود. */
+    public function move(Model $record, int $targetId): void
+    {
+        Service::query()->where('product_id', $record->getKey())->update(['product_id' => $targetId]);
+    }
+}

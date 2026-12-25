@@ -1,0 +1,90 @@
+# نصب با داکر. اول docker/example.env را با نام .env کپی و پر کنید. راهنما: docs/install-docker.md
+name: panalevps
+
+services:
+  app:
+    build: .
+    image: panalevps:local
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?در فایل .env دامنه را بنویسید}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      BRAND: ${BRAND:-}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TELEGRAM_ID: ${TELEGRAM_ID:-}
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: panalevps
+      DB_USERNAME: panalevps
+      DB_PASSWORD: ${DB_PASSWORD:?در فایل .env یک رمز برای دیتابیس بنویسید}
+      REDIS_HOST: redis
+      TELEGRAM_API_BASE: ${TELEGRAM_API_BASE:-https://api.telegram.org}
+      TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
+      TELEGRAM_WORKERS: ${TELEGRAM_WORKERS:-3}
+      JOB_WORKERS: ${JOB_WORKERS:-2}
+    volumes:
+      - config:/data
+      - storage:/app/storage
+      - modules:/app/modules
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    # کارگری که وسط ساخت سرویس است، پیش از خاموش شدن کارش را تمام می‌کند
+    stop_grace_period: 3m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      CADDY_TLS: ${CADDY_TLS:-}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [app]
+
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: panalevps
+      MARIADB_USER: panalevps
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+      MARIADB_AUTO_UPGRADE: '1'
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # صف با خاموش و روشن شدن سرور از بین نرود
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  config:
+  storage:
+  modules:
+  db:
+  redis:
+  caddy:

@@ -1,0 +1,1 @@
+{"id":"panel-xui","name":"پنل‌های X-UI","version":"1.0.0","type":"panel","description":"3x-ui (سنایی) نسخه قدیم و جدید، X-UI علیرضا و X-UI اصلی","core":">=1.0.0","namespace":"Modules\\PanelXui\\","panels":["Modules\\PanelXui\\ThreeXui","Modules\\PanelXui\\AlirezaXui","Modules\\PanelXui\\ClassicXui"],"icon":"hard-drives","color":"teal"}

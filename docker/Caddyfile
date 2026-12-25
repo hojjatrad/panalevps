@@ -1,0 +1,6 @@
+# گواهی SSL خودکار گرفته و تمدید می‌شود
+{$DOMAIN} {
+	{$CADDY_TLS}
+	encode zstd gzip
+	reverse_proxy app:8080
+}

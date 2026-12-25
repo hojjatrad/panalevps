@@ -1,0 +1,1 @@
+{"id":"panel-manual","name":"انبار دستی و پنل سفارشی","version":"1.0.0","type":"panel","description":"فروش کانفیگ آماده از انبار و اتصال به هر پنل دیگر با تعریف مسیرهای API","core":">=1.0.0","namespace":"Modules\\PanelManual\\","panels":["Modules\\PanelManual\\ManualStock","Modules\\PanelManual\\CustomHttp"],"icon":"archive","color":"slate"}

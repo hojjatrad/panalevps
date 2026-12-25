@@ -1,0 +1,1 @@
+{"id":"panel-outline","name":"Outline","version":"1.0.0","type":"panel","description":"Outline Server (Jigsaw)","core":">=1.0.0","namespace":"Modules\\PanelOutline\\","panels":["Modules\\PanelOutline\\Outline"],"icon":"hard-drives","color":"emerald"}

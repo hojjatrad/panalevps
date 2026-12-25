@@ -1,0 +1,1 @@
+{"id":"panel-marzban","name":"خانواده مرزبان","version":"1.0.0","type":"panel","description":"Marzban، PasarGuard و Marzneshin","core":">=1.0.0","namespace":"Modules\\PanelMarzban\\","panels":["Modules\\PanelMarzban\\Marzban","Modules\\PanelMarzban\\PasarGuard","Modules\\PanelMarzban\\Marzneshin"],"icon":"hard-drives","color":"sky"}

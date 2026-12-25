@@ -1,0 +1,1 @@
+<table><tbody>@foreach ($rows as $row)<tr><td style="padding-inline-start: {{ $row['depth'] * 18 + 4 }}px"><code dir="ltr">{{ $row['name'] }}</code>@if (empty($plain) && $row['required'])<i>لازم</i>@endif</td><td><small dir="ltr">{{ $row['type'] }}</small></td><td>{{ $row['text'] }}</td></tr>@endforeach</tbody></table>

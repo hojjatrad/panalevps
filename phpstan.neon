@@ -1,0 +1,16 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - app
+        - modules
+        - routes
+        - database
+    # ماژول‌ها بدون Composer بارگذاری می‌شوند، پس PHPStan باید مسیرشان را بداند
+    scanDirectories:
+        - modules
+    parseModelCastsMethod: true
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false
