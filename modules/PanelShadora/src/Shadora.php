@@ -101,6 +101,7 @@ final class Shadora extends Driver
         if ($plan === '') {
             throw new PanelException('missing', 'روی SHADORA پلن قابل فروشی پیدا نشد.', 'در پنل فروشنده یک پلن بسازید و گزینه نمایش در پنل را روشن کنید.');
         }
+        $this->assertCanSell();
         // نام کاربری را خود پنل با پیشوند فروشنده می‌سازد؛ نام پیشنهادی ربات استفاده نمی‌شود
         $created = $this->api('POST', 'clients/store', [
             'password' => (string) ($spec->keep['password'] ?? Str::random(8)),
@@ -210,7 +211,28 @@ final class Shadora extends Driver
             $request = $request->asMultipart();
         }
 
-        return (array) $this->ensureOk($this->send($request, $method, $path, $data))->json();
+        $response = $this->send($request, $method, $path, $data);
+        // ۴۰۳ روی این API یعنی توکن معتبر است ولی فروشنده اجازه این کار را ندارد (موجودی، فاکتور یا دسترسی)،
+        // نه این‌که ورود ناموفق باشد. پیام خود پنل را هم نشان می‌دهیم.
+        if ($response->status() === 403 && $path !== 'seller/balance') {
+            $detail = trim((string) $response->json('message'));
+
+            throw new PanelException('forbidden', 'SHADORA این کار را رد کرد (کد 403)'.($detail !== '' ? ': '.$detail : '').'.', 'وضعیت حساب فروشنده را در پنل SHADORA بررسی کنید: فاکتور پرداخت‌نشده، کمبود موجودی یا اعتبار، یا نبودن دسترسی لازم. این خطا به معنی رمز یا توکن اشتباه نیست.');
+        }
+
+        return (array) $this->ensureOk($response)->json();
+    }
+
+    /** پیش از ساخت کاربر وضعیت مالی فروشنده را می‌خواند تا خطای قابل فهم بدهد، نه ۴۰۳ کلی. */
+    private function assertCanSell(): void
+    {
+        $balance = $this->api('GET', 'seller/balance');
+        if (($balance['is_blocked_by_unpaid_invoice'] ?? false) === true) {
+            throw new PanelException('forbidden', 'حساب فروشنده در SHADORA به‌خاطر فاکتور پرداخت‌نشده مسدود است.', 'ابتدا فاکتور معوق را در پنل SHADORA پرداخت کنید.');
+        }
+        if (is_numeric($balance['available_credit'] ?? null) && (float) $balance['available_credit'] < 0) {
+            throw new PanelException('forbidden', 'اعتبار فروشنده در SHADORA منفی است و پلن جدیدی ساخته نمی‌شود.', 'موجودی کیف پول فروشنده را در پنل SHADORA افزایش دهید.');
+        }
     }
 
     /** @param array<string,mixed> $client */
