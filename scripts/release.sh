@@ -64,6 +64,8 @@ find "$stage" -name '*.map' -delete
 zip="$out/$name.zip"
 rm -f "$zip" "$zip.sha256" "$zip.sig"
 (cd "$stage" && find . -type f -o -type d -empty | sed 's#^\./##' | sort | zip -q -9 -X "$zip" -@)
+# بسته باید vendor داشته باشد؛ وگرنه روی هاست خطای «پوشه vendor نیست» می‌دهد
+unzip -l "$zip" | grep -q 'vendor/autoload.php' || { echo "بسته vendor ندارد؛ zip ناقص است" >&2; exit 1; }
 (cd "$out" && sha256sum "$name.zip" > "$name.zip.sha256")
 if [[ -n "${RELEASE_KEY:-}" ]]; then
     php scripts/sign.php "$zip" > "$zip.sig"

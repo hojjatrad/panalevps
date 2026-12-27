@@ -17,7 +17,7 @@ if (PHP_VERSION_ID < 80300 || ! is_file(__DIR__.'/../vendor/autoload.php') || ! 
         }
     }
     if (! is_file(__DIR__.'/../vendor/autoload.php')) {
-        $problems[] = ['پوشه vendor نیست', 'فایل ZIP نصب را کامل باز کنید. اگر کد را از گیت گرفته‌اید، اول دستور composer install را اجرا کنید.'];
+        $problems[] = ['پوشه vendor نیست', 'یعنی کتابخانه‌های برنامه روی هاست نیست. فایل «Source code» صفحهٔ GitHub را برای نصب نگذارید؛ آن فایل کتابخانه ندارد. باید فایل panalevps-<نسخه>.zip را از صفحهٔ Releases دانلود کنید. اگر همان فایل را دارید، بسته را کامل Extract کنید و پوشهٔ vendor را هم کنار public داشته باشید. اگر کد را از گیت گرفته‌اید، دستور composer install را اجرا کنید.'];
     }
     foreach (['storage/app', 'storage/logs', 'storage/framework/cache', 'storage/framework/sessions', 'storage/framework/views', 'bootstrap/cache'] as $folder) {
         $path = __DIR__.'/../'.$folder;
@@ -35,7 +35,7 @@ if (PHP_VERSION_ID < 80300 || ! is_file(__DIR__.'/../vendor/autoload.php') || ! 
         foreach ($problems as $problem) {
             echo '<article><b>'.htmlspecialchars($problem[0], ENT_QUOTES, 'UTF-8').'</b><p>'.htmlspecialchars($problem[1], ENT_QUOTES, 'UTF-8').'</p></article>';
         }
-        echo '<a href="">بررسی دوباره</a></main></html>';
+        echo '<a href="">بررسی دوباره</a><a style="margin-right:10px;background:#1a1c28" href="https://github.com/hojjatrad/panalevps/releases">دانلود فایل نصب از Releases</a></main></html>';
         exit;
     }
 }
