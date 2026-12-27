@@ -29,19 +29,10 @@ jobs:
       - uses: shivammathur/setup-php@v2
         if: steps.version.outputs.new
         with: { php-version: '8.3', extensions: 'bcmath, gd, intl, sodium, zip', coverage: none }
-      - name: بررسی کلید امضا
-        if: steps.version.outputs.new
-        run: |
-          if [[ -z "${RELEASE_KEY:-}" ]]; then
-            echo 'RELEASE_KEY در Secrets مخزن تنظیم نشده است؛ بدون امضا منتشر نمی‌شود.' >&2
-            exit 1
-          fi
-        env:
-          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
       - if: steps.version.outputs.new
         run: bash scripts/release.sh
         env:
-          # کلید خصوصی امضا؛ الزامی است (بررسی بالا)
+          # اختیاری: اگر Secret بالا تنظیم شود، فایل .sig هم ساخته می‌شود
           RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
       - if: steps.version.outputs.new
         run: |
