@@ -54,7 +54,7 @@ final class Shadora extends Driver
     /** @return list<Field> */
     public static function optionFields(): array
     {
-        return [Field::text('api_base', 'آدرس API فروشنده')->ltr()->default(self::API_BASE)->help('معمولاً همین مقدار درست است. فقط اگر SHADORA آدرس API را عوض کرد، این فیلد را تغییر دهید. آدرس پنل وب در فیلد «آدرس پنل» وارد می‌شود.')];
+        return [Field::text('api_base', 'آدرس API فروشنده (فقط SHADORA)')->ltr()->default(self::API_BASE)->help('آدرس API، نه آدرس صفحه ورود. همین مقدار پیش‌فرض را نگه دارید.')];
     }
 
     /** آدرس API؛ اگر تنظیم نشده باشد، آدرس پیش‌فرض SHADORA استفاده می‌شود. */
@@ -134,7 +134,8 @@ final class Shadora extends Driver
         $created = $this->api('POST', 'clients/store', [
             'password' => (string) ($spec->keep['password'] ?? Str::random(8)),
             'plan_id' => $plan,
-            'enable_plan_after_first_login' => $spec->onHold ? 'true' : 'false',
+            // فیلد بولی را فقط وقتی می‌فرستیم که true باشد؛ مقدار false در فرم multipart پذیرفته نمی‌شود (۴۲۲)
+            ...($spec->onHold ? ['enable_plan_after_first_login' => '1'] : []),
             ...($spec->telegramId !== null ? ['telegram_id' => (string) $spec->telegramId] : []),
         ], true);
         $id = (string) ($created['client_id'] ?? '');
