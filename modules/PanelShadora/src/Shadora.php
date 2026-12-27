@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\PanelShadora;
 
+use App\Panel\Field;
 use App\Vpn\Data\PanelUser;
 use App\Vpn\Data\UserSpec;
 use App\Vpn\Detect\ProbeResults;
 use App\Vpn\Driver;
 use App\Vpn\PanelException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
@@ -21,6 +24,9 @@ use Illuminate\Support\Str;
 final class Shadora extends Driver
 {
     private const GB = 1024 ** 3;
+
+    /** آدرس پیش‌فرض Seller External API. آدرس پنل وب فقط برای ورود کاربر است و API روی آن جواب JSON نمی‌دهد. */
+    public const API_BASE = 'https://seller-api.connectix.vip/externel/v1';
 
     /** حداکثر روزی که یک بار به extend-plan داده می‌شود (طبق مستندات API). */
     private const MAX_EXTEND_DAYS = 100;
@@ -43,6 +49,28 @@ final class Shadora extends Driver
     public static function authMethods(): array
     {
         return ['api_key'];
+    }
+
+    /** @return list<Field> */
+    public static function optionFields(): array
+    {
+        return [Field::text('api_base', 'آدرس API فروشنده')->ltr()->default(self::API_BASE)->help('معمولاً همین مقدار درست است. فقط اگر SHADORA آدرس API را عوض کرد، این فیلد را تغییر دهید. آدرس پنل وب در فیلد «آدرس پنل» وارد می‌شود.')];
+    }
+
+    /** آدرس API؛ اگر تنظیم نشده باشد، آدرس پیش‌فرض SHADORA استفاده می‌شود. */
+    private function apiBase(): string
+    {
+        $base = trim((string) $this->server->option('api_base', ''));
+
+        return rtrim($base !== '' ? $base : self::API_BASE, '/');
+    }
+
+    /** همه درخواست‌های API به آدرس API می‌روند؛ آدرس پنل وب فقط برای نمایش و ورود است. */
+    protected function http(): PendingRequest
+    {
+        $request = Http::baseUrl($this->apiBase().'/')->connectTimeout(6)->timeout(20)->acceptJson();
+
+        return $this->server->option('insecure_tls') ? $request->withoutVerifying() : $request;
     }
 
     public static function probes(): array
@@ -220,7 +248,13 @@ final class Shadora extends Driver
             throw new PanelException('forbidden', 'SHADORA این کار را رد کرد (کد 403)'.($detail !== '' ? ': '.$detail : '').'.', 'وضعیت حساب فروشنده را در پنل SHADORA بررسی کنید: فاکتور پرداخت‌نشده، کمبود موجودی یا اعتبار، یا نبودن دسترسی لازم. این خطا به معنی رمز یا توکن اشتباه نیست.');
         }
 
-        return (array) $this->ensureOk($response)->json();
+        $this->ensureOk($response);
+        // اگر در درخواست خواندن، پاسخ JSON نباشد (مثلاً صفحه HTML پنل وب)، نباید آن را «فهرست خالی» بخوانیم
+        if ($method === 'GET' && trim($response->body()) !== '' && ! is_array($response->json())) {
+            throw new PanelException('response', 'پاسخ SHADORA JSON نبود؛ آدرس API اشتباه است.', 'در تنظیمات سرور، «آدرس API فروشنده» را بررسی کنید. باید همین باشد: '.self::API_BASE.' و آدرس پنل وب را آنجا نگذارید.');
+        }
+
+        return (array) $response->json();
     }
 
     /** پیش از ساخت کاربر وضعیت مالی فروشنده را می‌خواند تا خطای قابل فهم بدهد، نه ۴۰۳ کلی. */
