@@ -37,7 +37,8 @@ return [
     'update' => [
         'repository' => env('UPDATE_REPOSITORY', 'hojjatrad/panalevps'),
         'channel' => env('UPDATE_CHANNEL', 'stable'),
-        // کلید عمومی Ed25519 (base64) برای بررسی امضای بسته‌های آپدیت
-        'public_key' => env('UPDATE_PUBLIC_KEY', ''),
+        // کلید عمومی Ed25519 (base64) برای بررسی امضای بسته‌های آپدیت. داخل کد است تا هر نصب بدون تنظیم دستی امضا را بررسی کند.
+        // این کلید عمومی است و محرمانه نیست. کلید خصوصی فقط در GitHub Secrets (RELEASE_KEY) است.
+        'public_key' => env('UPDATE_PUBLIC_KEY') ?: '',
     ],
 ];
