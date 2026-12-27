@@ -37,7 +37,7 @@ return [
     'update' => [
         'repository' => env('UPDATE_REPOSITORY', 'hojjatrad/panalevps'),
         'channel' => env('UPDATE_CHANNEL', 'stable'),
-        // کلید عمومی Ed25519 (base64) برای بررسی امضای بسته‌های آپدیت
-        'public_key' => env('UPDATE_PUBLIC_KEY', ''),
+        // کلید عمومی اختیاری برای بررسی امضای بسته‌های آپدیت. خالی یعنی فقط HTTPS و checksum بررسی می‌شود؛ نیازی به تنظیم نیست.
+        'public_key' => env('UPDATE_PUBLIC_KEY') ?: '',
     ],
 ];

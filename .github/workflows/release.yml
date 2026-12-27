@@ -32,7 +32,7 @@ jobs:
       - if: steps.version.outputs.new
         run: bash scripts/release.sh
         env:
-          # اختیاری: کلید خصوصی امضا (php scripts/sign.php keygen) در Secrets مخزن
+          # اختیاری: اگر Secret بالا تنظیم شود، فایل .sig هم ساخته می‌شود
           RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
       - if: steps.version.outputs.new
         run: |
