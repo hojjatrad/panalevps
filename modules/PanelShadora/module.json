@@ -1,0 +1,1 @@
+{"id":"panel-shadora","name":"SHADORA","version":"1.0.0","type":"panel","description":"پنل شخصی SHADORA (Seller External API نسخه ۱٫۲٫۰): با آدرس API و توکن Bearer شناسایی می‌شود. پلن‌های فروشنده به‌عنوان Inbound دیده می‌شوند.","core":">=1.0.0","namespace":"Modules\\PanelShadora\\","panels":["Modules\\PanelShadora\\Shadora"],"icon":"hard-drives","color":"violet"}

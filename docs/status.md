@@ -72,6 +72,7 @@
 | X-UI انشعابی | آخرین نسخه | — |
 | wg-easy | ۱۴ و ۱۵ | — |
 | Outline | stable | — |
+| SHADORA (Seller API v1.2.0) | فقط شبیه‌ساز API؛ پنل واقعی آزموده نشده | — |
 | هیدیفای | آخرین نسخه پنل | فقط API و لینک اشتراک |
 | OpenVPN | Ubuntu + easy-rsa | بله، کلاینت OpenVPN وصل شد |
 | ocserv | Ubuntu + ocserv | بله، `openconnect` احراز هویت شد |
