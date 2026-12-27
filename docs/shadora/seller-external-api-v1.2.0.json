@@ -1,0 +1,2665 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Seller External API",
+    "description": "Manage your users (clients), plans, coupons and balance using the API token from this page. Every request only reaches records owned by the authenticated seller; sub-seller records are never included. Send Accept: application/json. Amounts are in IRT (Toman).",
+    "version": "1.2.0"
+  },
+  "servers": [
+    {
+      "url": "https://seller-api.connectix.vip/externel/v1",
+      "description": "Seller API"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Users",
+      "description": "Create, find, edit, enable/disable and delete your users."
+    },
+    {
+      "name": "User Plans",
+      "description": "Give a plan to a user, remove one, or extend it."
+    },
+    {
+      "name": "Plans",
+      "description": "Your plan catalog: create, price, show/hide, archive, order and delete plans, as on the panel’s Plans page."
+    },
+    {
+      "name": "Coupons",
+      "description": "Discount coupons for your plans."
+    },
+    {
+      "name": "Seller",
+      "description": "Your wallet and credit."
+    }
+  ],
+  "paths": {
+    "/clients": {
+      "get": {
+        "summary": "List Users",
+        "description": "Paginated users owned by the authenticated seller, newest first. Sub-seller accounts are not included. Username and name filters match partial values; username accepts the seller prefix.",
+        "operationId": "listClients",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "recordPerPage",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated user list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total_clients": {
+                      "type": "integer"
+                    },
+                    "clients": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Client"
+                          }
+                        },
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "last_page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "next_page_url": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "prev_page_url": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or missing request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/show": {
+      "get": {
+        "summary": "Show User",
+        "description": "View one of your users, including credentials, subscription link, active plan, and plan history.",
+        "operationId": "showClient",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "Client ID returned by Create User or List Users",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client": {
+                      "$ref": "#/components/schemas/Client"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User does not exist or belongs to another seller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or missing request fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/store": {
+      "post": {
+        "summary": "Create User",
+        "description": "Creates a new client with the specified plan and details. Returns client credentials and ID.",
+        "operationId": "createClient",
+        "tags": [
+          "Users"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "password",
+                  "plan_id"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 8,
+                    "description": "Client password (required, min 5 chars, max 8 chars)",
+                    "example": "12345"
+                  },
+                  "plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Plan ID from Get Enabled Plans API (required)",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  },
+                  "telegram_id": {
+                    "type": "string",
+                    "description": "Telegram ID of the client"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Client name"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "description": "Client phone number"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Client email address"
+                  },
+                  "enable_plan_after_first_login": {
+                    "type": "boolean",
+                    "description": "Whether to enable plan after first login"
+                  },
+                  "chat_id": {
+                    "type": "string",
+                    "description": "Chat ID for notifications"
+                  },
+                  "is_child_protection_enabled": {
+                    "type": "boolean",
+                    "description": "Enable child protection features"
+                  }
+                }
+              },
+              "examples": {
+                "minimal": {
+                  "summary": "Minimal required fields",
+                  "value": {
+                    "password": "12345",
+                    "plan_id": "f6064afb-9547-438c-8ced-6359356cf230"
+                  }
+                },
+                "full": {
+                  "summary": "All fields provided",
+                  "value": {
+                    "password": "12345",
+                    "plan_id": "f6064afb-9547-438c-8ced-6359356cf230",
+                    "telegram_id": "123456789",
+                    "name": "John Doe",
+                    "phone": "+1234567890",
+                    "email": "john.doe@example.com",
+                    "enable_plan_after_first_login": true,
+                    "chat_id": "987654321",
+                    "is_child_protection_enabled": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Client created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "description": "Success message",
+                      "example": "client has been created"
+                    },
+                    "client_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Unique identifier for the created client",
+                      "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                    },
+                    "text_to_copy": {
+                      "type": "string",
+                      "description": "Formatted text with plan details and credentials for easy copying",
+                      "example": "plan: (1x) 15GB-1M + 3D\\n\\nusername: `gooblivt`\\npassword: `12345`"
+                    }
+                  }
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "message": "client has been created",
+                      "client_id": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6",
+                      "text_to_copy": "plan: (1x) 15GB-1M + 3D\\n\\nusername: `gooblivt`\\npassword: `12345`"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "value": {
+                      "message": "Unauthenticated."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error - Invalid or missing required fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                "examples": {
+                  "missing_password": {
+                    "summary": "Missing password field",
+                    "value": {
+                      "message": "The password field is required.",
+                      "errors": {
+                        "password": [
+                          "The password field is required."
+                        ]
+                      }
+                    }
+                  },
+                  "invalid_password_length": {
+                    "summary": "Invalid password length",
+                    "value": {
+                      "message": "The password must be between 5 and 8 characters.",
+                      "errors": {
+                        "password": [
+                          "The password must be at least 5 characters.",
+                          "The password must not be greater than 8 characters."
+                        ]
+                      }
+                    }
+                  },
+                  "invalid_plan_id": {
+                    "summary": "Invalid plan ID",
+                    "value": {
+                      "message": "The selected plan id is invalid.",
+                      "errors": {
+                        "plan_id": [
+                          "The selected plan id is invalid."
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/update": {
+      "post": {
+        "summary": "Edit User",
+        "description": "Change the fields the panel’s Edit User form can change. Only the fields you send are changed.",
+        "operationId": "updateClient",
+        "tags": [
+          "Users"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "User (client) ID from List Users or Create User",
+                    "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                  },
+                  "name": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "Ali"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 5,
+                    "example": "secret9"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "nullable": true,
+                    "description": "Must be unused by other users"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "nullable": true,
+                    "minLength": 10,
+                    "example": "09121234567"
+                  },
+                  "chat_id": {
+                    "type": "integer",
+                    "nullable": true,
+                    "description": "Telegram chat ID"
+                  },
+                  "telegram_id": {
+                    "type": "string",
+                    "nullable": true,
+                    "example": "@ali"
+                  },
+                  "is_child_protection_enabled": {
+                    "type": "boolean"
+                  },
+                  "notes": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "client has been updated"
+                    },
+                    "client": {
+                      "$ref": "#/components/schemas/Client"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/clients/update-is-active": {
+      "post": {
+        "summary": "Enable or Disable User",
+        "description": "Disabling stops the user from connecting and signs them out of the apps; enabling lets them connect again. The plan and its expiry are not changed.",
+        "operationId": "updateClientIsActive",
+        "tags": [
+          "Users"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "is_active"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "User (client) ID from List Users or Create User",
+                    "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                  },
+                  "is_active": {
+                    "type": "boolean",
+                    "description": "false disables the user, true enables them",
+                    "example": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "client has been updated"
+                    },
+                    "client": {
+                      "$ref": "#/components/schemas/Client"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/clients/delete": {
+      "post": {
+        "summary": "Delete User",
+        "description": "Delete a user. Their active and queued plans are removed and refunded under the same rules as the panel; refund_message explains the result. Deleted users cannot be restored.",
+        "operationId": "deleteClient",
+        "tags": [
+          "Users"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "User (client) ID from List Users or Create User",
+                    "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "wrong_creation",
+                      "service_change",
+                      "quality",
+                      "technical",
+                      "not_needed",
+                      "other"
+                    ],
+                    "description": "Optional cancellation reason, kept with the cancellation for the platform's reports: wrong_creation (mistake when creating the account), service_change (change of service type), quality (unhappy with quality), technical (technical problems installing or using), not_needed (did not meet the customer’s need), other. Leave it out if you do not track reasons.",
+                    "example": "quality"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "User deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "client has been deleted"
+                    },
+                    "refund_message": {
+                      "type": "string",
+                      "description": "Refund outcome from the panel’s refund rules (Persian text); empty when nothing was charged"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/clients/get-enabled-plans": {
+      "get": {
+        "summary": "Get Enabled Plans",
+        "description": "Retrieves a list of all enabled plans available for clients",
+        "operationId": "getEnabledPlans",
+        "tags": [
+          "User Plans"
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response with enabled plans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Unique plan identifier",
+                            "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                          },
+                          "sell_price": {
+                            "type": "number",
+                            "description": "Price of the plan",
+                            "example": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "Plan title with device count, traffic, and period",
+                            "example": "(1x) 15GB-1M + 3D"
+                          },
+                          "full_period_text": {
+                            "type": "string",
+                            "description": "Human-readable period description",
+                            "example": "1 Months"
+                          },
+                          "full_period_days": {
+                            "type": "integer",
+                            "description": "Total number of days including bonus days",
+                            "example": 33
+                          },
+                          "period": {
+                            "type": "integer",
+                            "description": "Base period number",
+                            "example": 1
+                          },
+                          "period_unit": {
+                            "type": "string",
+                            "description": "Unit of the period",
+                            "example": "Months"
+                          },
+                          "count_of_devices": {
+                            "type": "integer",
+                            "description": "Number of devices allowed",
+                            "example": 1
+                          },
+                          "traffic_amount": {
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "description": "Traffic amount in GB or \"Unlimited\"",
+                            "example": 15
+                          },
+                          "type": {
+                            "type": "string",
+                            "description": "Plan type",
+                            "example": "Premium"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "plans": [
+                        {
+                          "id": "f6064afb-9547-438c-8ced-6359356cf230",
+                          "sell_price": 1,
+                          "title": "(1x) 15GB-1M + 3D",
+                          "full_period_text": "1 Months",
+                          "full_period_days": 33,
+                          "period": 1,
+                          "period_unit": "Months",
+                          "count_of_devices": 1,
+                          "traffic_amount": 15,
+                          "type": "Premium"
+                        },
+                        {
+                          "id": "f59629bd-c2e2-47a8-9487-fdf794ef47c4",
+                          "sell_price": 50000,
+                          "title": "(1x) 45GB-1M + 3D",
+                          "full_period_text": "1 Months",
+                          "full_period_days": 33,
+                          "period": 1,
+                          "period_unit": "Months",
+                          "count_of_devices": 1,
+                          "traffic_amount": 45,
+                          "type": "Premium"
+                        },
+                        {
+                          "id": "240e3b24-8c5f-44d9-95c3-3ba6a6185c3b",
+                          "sell_price": 1,
+                          "title": "(4x) Unlimited-12M + 30D",
+                          "full_period_text": "12 Months",
+                          "full_period_days": 390,
+                          "period": 12,
+                          "period_unit": "Months",
+                          "count_of_devices": 4,
+                          "traffic_amount": "Unlimited",
+                          "type": "Premium"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - Invalid or missing bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unauthorized": {
+                    "value": {
+                      "message": "Unauthenticated."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/add-plan": {
+      "post": {
+        "summary": "Add Plan to User",
+        "description": "Assign an enabled seller plan to an existing user you own. If the user has an active plan, the new plan is queued; otherwise it is activated immediately. Existing wallet, invoice, plan availability, demo-account, and free-plan limits apply. Each successful request purchases another plan; do not automatically repeat a request after an uncertain response.",
+        "operationId": "addPlanToClient",
+        "tags": [
+          "User Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "plan_id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Client ID returned by Create User or List Users",
+                    "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                  },
+                  "plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Seller plan ID from Get Enabled Plans",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan added or queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been added"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Plan purchase is not allowed by billing or eligibility rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid user or plan ID; both must belong to the authenticated seller and the plan must be enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clients/delete-plan": {
+      "post": {
+        "summary": "Remove Plan from User",
+        "description": "Remove one active or queued plan from a user, refunded under the same rules as the panel. Removing the active plan ends the user’s service now.",
+        "operationId": "deleteClientPlan",
+        "tags": [
+          "User Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "client_plan_id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "User (client) ID from List Users or Create User",
+                    "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                  },
+                  "client_plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "ID of an entry in the user’s \"plans\" list from Show User (not the seller plan ID)",
+                    "example": "7a9c0b1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "wrong_creation",
+                      "service_change",
+                      "quality",
+                      "technical",
+                      "not_needed",
+                      "other"
+                    ],
+                    "description": "Optional cancellation reason, kept with the cancellation for the platform's reports: wrong_creation (mistake when creating the account), service_change (change of service type), quality (unhappy with quality), technical (technical problems installing or using), not_needed (did not meet the customer’s need), other. Leave it out if you do not track reasons.",
+                    "example": "quality"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been deleted"
+                    },
+                    "refund_message": {
+                      "type": "string",
+                      "description": "Refund outcome from the panel’s refund rules (Persian text); empty when nothing was charged"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/clients/extend-plan": {
+      "post": {
+        "summary": "Extend User Plan",
+        "description": "Add days to a user’s active or expired plan at no charge, as in the panel. The plan must have traffic left; queued plans, plans bought before 2025-08-23 and (for resellers) unlimited plans cannot be extended (403).",
+        "operationId": "extendClientPlan",
+        "tags": [
+          "User Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "client_plan_id",
+                  "extend_days"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "User (client) ID from List Users or Create User",
+                    "example": "3bccaaa1-eda6-48cd-af0e-c2e41cfd82c6"
+                  },
+                  "client_plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "ID of an entry in the user’s \"plans\" list from Show User (not the seller plan ID)",
+                    "example": "7a9c0b1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d"
+                  },
+                  "extend_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "example": 3
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan extended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been extended"
+                    },
+                    "old_expire_date": {
+                      "type": "string",
+                      "format": "date",
+                      "example": "2026-12-01"
+                    },
+                    "new_expire_date": {
+                      "type": "string",
+                      "format": "date",
+                      "example": "2026-12-04"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans": {
+      "get": {
+        "summary": "List Plans",
+        "description": "All of your plans, including hidden and archived ones, in panel order. To sell a plan to a user, it must be shown in the panel and not archived (see Get Enabled Plans).",
+        "operationId": "listPlans",
+        "tags": [
+          "Plans"
+        ],
+        "parameters": [
+          {
+            "name": "is_archived",
+            "in": "query",
+            "required": false,
+            "description": "Only archived (true) or only active (false) plans",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SellerPlan"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/options": {
+      "get": {
+        "summary": "Plan Options",
+        "description": "Groups and credit times you can use when creating a plan.",
+        "operationId": "getPlanOptions",
+        "tags": [
+          "Plans"
+        ],
+        "responses": {
+          "200": {
+            "description": "Options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanGroup"
+                      }
+                    },
+                    "credit_times": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CreditTime"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/plans/check-price": {
+      "post": {
+        "summary": "Check Plan Price",
+        "description": "Your cost (price) and the generated title for a plan, without creating it. Group rules decide which device counts, periods and traffic amounts are allowed.",
+        "operationId": "checkPlanPrice",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "group_id",
+                  "count_of_devices",
+                  "credit_time_id"
+                ],
+                "properties": {
+                  "group_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "A group from Plan Options",
+                    "example": "b5e1f0d2-8c47-4a0f-9a55-0f6b8e1d2c3a"
+                  },
+                  "count_of_devices": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4,
+                    "example": 1
+                  },
+                  "credit_time_id": {
+                    "type": "integer",
+                    "description": "A credit time ID from Plan Options",
+                    "example": 3
+                  },
+                  "is_unlimited": {
+                    "type": "boolean",
+                    "description": "Unlimited traffic; only for credit times with has_unlimited_traffic",
+                    "example": false
+                  },
+                  "traffic_amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "GB; required unless is_unlimited is true",
+                    "example": 10
+                  },
+                  "include_gift_days": {
+                    "type": "boolean",
+                    "description": "Add the credit time’s gift days",
+                    "example": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "price": {
+                      "type": "number",
+                      "example": 45000
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "1 Device - 10 GB - 1 Months"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/store": {
+      "post": {
+        "summary": "Create Plan",
+        "description": "Create a plan. The price and title are calculated as in Check Plan Price; you set net_profit and sell_price. A plan with the same title already existing is rejected.",
+        "operationId": "createPlan",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "group_id",
+                  "count_of_devices",
+                  "credit_time_id",
+                  "net_profit",
+                  "sell_price"
+                ],
+                "properties": {
+                  "group_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "A group from Plan Options",
+                    "example": "b5e1f0d2-8c47-4a0f-9a55-0f6b8e1d2c3a"
+                  },
+                  "count_of_devices": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4,
+                    "example": 1
+                  },
+                  "credit_time_id": {
+                    "type": "integer",
+                    "description": "A credit time ID from Plan Options",
+                    "example": 3
+                  },
+                  "is_unlimited": {
+                    "type": "boolean",
+                    "description": "Unlimited traffic; only for credit times with has_unlimited_traffic",
+                    "example": false
+                  },
+                  "traffic_amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "GB; required unless is_unlimited is true",
+                    "example": 10
+                  },
+                  "include_gift_days": {
+                    "type": "boolean",
+                    "description": "Add the credit time’s gift days",
+                    "example": false
+                  },
+                  "net_profit": {
+                    "type": "number",
+                    "minimum": 1,
+                    "example": 15000
+                  },
+                  "sell_price": {
+                    "type": "number",
+                    "minimum": 1,
+                    "example": 60000
+                  },
+                  "seller_persian_title": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "nullable": true
+                  },
+                  "seller_english_title": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "Plan has been created"
+                    },
+                    "plan": {
+                      "$ref": "#/components/schemas/SellerPlan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/update": {
+      "post": {
+        "summary": "Edit Plan",
+        "description": "Change a plan’s profit, sell price and your own titles. The plan’s traffic, period and devices cannot be changed; create a new plan instead.",
+        "operationId": "updatePlan",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "net_profit",
+                  "sell_price"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Seller plan ID from List Plans",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  },
+                  "net_profit": {
+                    "type": "number",
+                    "minimum": 1,
+                    "example": 15000
+                  },
+                  "sell_price": {
+                    "type": "number",
+                    "minimum": 1,
+                    "example": 60000
+                  },
+                  "seller_persian_title": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "nullable": true
+                  },
+                  "seller_english_title": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been updated"
+                    },
+                    "plan": {
+                      "$ref": "#/components/schemas/SellerPlan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/delete": {
+      "post": {
+        "summary": "Delete Plan",
+        "description": "Delete a plan that has no users. Default plans and plans with users cannot be deleted (403); archive them instead.",
+        "operationId": "deletePlan",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Seller plan ID from List Plans",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "Plan has been deleted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/update-is-displayed-in-panel": {
+      "post": {
+        "summary": "Show or Hide Plan in Panel",
+        "description": "Choose whether the plan can be sold from the panel and this API.",
+        "operationId": "updatePlanIsDisplayedInPanel",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "is_displayed"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Seller plan ID from List Plans",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  },
+                  "is_displayed": {
+                    "type": "boolean",
+                    "description": "Show the plan",
+                    "example": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been updated"
+                    },
+                    "plan": {
+                      "$ref": "#/components/schemas/SellerPlan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/update-is-displayed-in-robot": {
+      "post": {
+        "summary": "Show or Hide Plan in Bot",
+        "description": "Choose whether the plan can be sold from your Telegram bot.",
+        "operationId": "updatePlanIsDisplayedInRobot",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "is_displayed"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Seller plan ID from List Plans",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  },
+                  "is_displayed": {
+                    "type": "boolean",
+                    "description": "Show the plan",
+                    "example": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been updated"
+                    },
+                    "plan": {
+                      "$ref": "#/components/schemas/SellerPlan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/update-is-archived": {
+      "post": {
+        "summary": "Archive or Restore Plan",
+        "description": "Archived plans cannot be sold; existing users keep them.",
+        "operationId": "updatePlanIsArchived",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "is_archived"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Seller plan ID from List Plans",
+                    "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                  },
+                  "is_archived": {
+                    "type": "boolean",
+                    "description": "Archive the plan",
+                    "example": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plan has been updated"
+                    },
+                    "plan": {
+                      "$ref": "#/components/schemas/SellerPlan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/plans/update-index": {
+      "post": {
+        "summary": "Reorder Plans",
+        "description": "Set the sort position of one or more plans. Returns those plans in their new order.",
+        "operationId": "updatePlanIndexes",
+        "tags": [
+          "Plans"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "plans"
+                ],
+                "properties": {
+                  "plans": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "index"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Seller plan ID from List Plans",
+                          "example": "f6064afb-9547-438c-8ced-6359356cf230"
+                        },
+                        "index": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "example": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plans reordered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "plans order has been updated"
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SellerPlan"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/coupons": {
+      "get": {
+        "summary": "List Coupons",
+        "description": "All of your coupons.",
+        "operationId": "listCoupons",
+        "tags": [
+          "Coupons"
+        ],
+        "responses": {
+          "200": {
+            "description": "Coupons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "coupons": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Coupon"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/coupons/store": {
+      "post": {
+        "summary": "Create Coupon",
+        "description": "Create an active coupon.",
+        "operationId": "createCoupon",
+        "tags": [
+          "Coupons"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "coupon_code",
+                  "is_applied_to_all_plans"
+                ],
+                "properties": {
+                  "coupon_code": {
+                    "type": "string",
+                    "description": "Unique among your coupons",
+                    "example": "YALDA"
+                  },
+                  "is_applied_to_all_plans": {
+                    "type": "boolean",
+                    "description": "Apply to every plan; otherwise send seller_plans_ids",
+                    "example": false
+                  },
+                  "seller_plans_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Your plan IDs; required when is_applied_to_all_plans is false"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Fixed discount in IRT. Send amount or per_cent, not both",
+                    "example": 5000
+                  },
+                  "per_cent": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Percentage discount",
+                    "example": 20
+                  },
+                  "using_count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum uses; leave out for unlimited",
+                    "example": 100
+                  },
+                  "start_date": {
+                    "type": "string",
+                    "description": "Tehran time (UTC+03:30)",
+                    "example": "2026-12-20 00:00:00"
+                  },
+                  "end_date": {
+                    "type": "string",
+                    "description": "Tehran time; after start_date",
+                    "example": "2026-12-22 00:00:00"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Coupon created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "Coupon has been created"
+                    },
+                    "coupon": {
+                      "$ref": "#/components/schemas/Coupon"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/coupons/update": {
+      "post": {
+        "summary": "Edit Coupon",
+        "description": "Replace a coupon’s settings. Send every field you want to keep: optional fields you leave out (amount, per_cent, using_count, dates) are cleared. Use Enable or Disable Coupon to change is_active.",
+        "operationId": "updateCoupon",
+        "tags": [
+          "Coupons"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "coupon_code",
+                  "is_applied_to_all_plans"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Coupon ID from List Coupons",
+                    "example": "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+                  },
+                  "coupon_code": {
+                    "type": "string",
+                    "description": "Unique among your coupons",
+                    "example": "YALDA"
+                  },
+                  "is_applied_to_all_plans": {
+                    "type": "boolean",
+                    "description": "Apply to every plan; otherwise send seller_plans_ids",
+                    "example": false
+                  },
+                  "seller_plans_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Your plan IDs; required when is_applied_to_all_plans is false"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Fixed discount in IRT. Send amount or per_cent, not both",
+                    "example": 5000
+                  },
+                  "per_cent": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Percentage discount",
+                    "example": 20
+                  },
+                  "using_count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum uses; leave out for unlimited",
+                    "example": 100
+                  },
+                  "start_date": {
+                    "type": "string",
+                    "description": "Tehran time (UTC+03:30)",
+                    "example": "2026-12-20 00:00:00"
+                  },
+                  "end_date": {
+                    "type": "string",
+                    "description": "Tehran time; after start_date",
+                    "example": "2026-12-22 00:00:00"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Coupon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "Coupon has been updated"
+                    },
+                    "coupon": {
+                      "$ref": "#/components/schemas/Coupon"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/coupons/update-status": {
+      "post": {
+        "summary": "Enable or Disable Coupon",
+        "description": "Turn a coupon on or off.",
+        "operationId": "updateCouponStatus",
+        "tags": [
+          "Coupons"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "is_active"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Coupon ID from List Coupons",
+                    "example": "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+                  },
+                  "is_active": {
+                    "type": "boolean",
+                    "description": "Coupon can be used",
+                    "example": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Coupon",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "Coupon has been updated"
+                    },
+                    "coupon": {
+                      "$ref": "#/components/schemas/Coupon"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/coupons/delete": {
+      "post": {
+        "summary": "Delete Coupon",
+        "description": "Delete a coupon.",
+        "operationId": "deleteCoupon",
+        "tags": [
+          "Coupons"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Coupon ID from List Coupons",
+                    "example": "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Coupon deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string",
+                      "example": "Coupon has been deleted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/seller/balance": {
+      "get": {
+        "summary": "Seller Balance",
+        "description": "Your wallet balance and the credit numbers that decide whether new users and plans can be bought.",
+        "operationId": "getSellerBalance",
+        "tags": [
+          "Seller"
+        ],
+        "responses": {
+          "200": {
+            "description": "Balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Balance"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Enter the API token from this page. Requests use Authorization: Bearer <token>."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Error message"
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "General validation error message"
+          },
+          "errors": {
+            "type": "object",
+            "description": "Field-specific validation errors",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Client": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string",
+            "description": "Full username including seller prefix"
+          },
+          "password": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "telegram_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "chat_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "is_activated": {
+            "type": "boolean"
+          },
+          "is_expired": {
+            "type": "boolean"
+          },
+          "is_child_protection_enabled": {
+            "type": "boolean"
+          },
+          "count_of_devices": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expire_date": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "subscription_link": {
+            "type": "string"
+          },
+          "active_plan": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientPlan"
+              }
+            ]
+          },
+          "plans": {
+            "type": "array",
+            "description": "Plan history, included only when viewing a single user. Contains active, queued, and expired plans.",
+            "items": {
+              "$ref": "#/components/schemas/ClientPlan"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Private seller notes",
+            "example": "VIP customer"
+          }
+        }
+      },
+      "ClientPlan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Client plan record ID"
+          },
+          "plan_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Seller plan ID"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "is_in_queue": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expire_date": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expired_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "used_traffic": {
+            "type": "number",
+            "description": "Used traffic in GB"
+          },
+          "traffic_amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Traffic allowance in GB; null means unlimited"
+          }
+        }
+      },
+      "PlanGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Group ID",
+            "example": "b5e1f0d2-8c47-4a0f-9a55-0f6b8e1d2c3a"
+          },
+          "name": {
+            "type": "string",
+            "example": "Standard"
+          },
+          "fa_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "استاندارد"
+          }
+        }
+      },
+      "SellerPlan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Seller plan ID",
+            "example": "f6064afb-9547-438c-8ced-6359356cf230"
+          },
+          "title": {
+            "type": "string",
+            "example": "1 Device - 10 GB - 1 Months"
+          },
+          "seller_persian_title": {
+            "type": "string",
+            "nullable": true,
+            "example": "ماهانه ۱۰ گیگ"
+          },
+          "seller_english_title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Monthly 10GB"
+          },
+          "group": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlanGroup"
+              }
+            ],
+            "nullable": true
+          },
+          "price": {
+            "type": "number",
+            "description": "Your cost per sale, charged to your invoice",
+            "example": 45000
+          },
+          "net_profit": {
+            "type": "number",
+            "example": 15000
+          },
+          "sell_price": {
+            "type": "number",
+            "description": "Price you sell the plan for",
+            "example": 60000
+          },
+          "period": {
+            "type": "integer",
+            "example": 1
+          },
+          "period_unit": {
+            "type": "string",
+            "enum": [
+              "Days",
+              "Weeks",
+              "Months",
+              "Years"
+            ],
+            "example": "Months"
+          },
+          "gift_days": {
+            "type": "integer",
+            "example": 3
+          },
+          "full_period_days": {
+            "type": "integer",
+            "example": 33
+          },
+          "count_of_devices": {
+            "type": "integer",
+            "example": 1
+          },
+          "traffic_amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "GB; null means unlimited",
+            "example": 10
+          },
+          "is_unlimited": {
+            "type": "boolean",
+            "example": false
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Free",
+              "Premium"
+            ],
+            "example": "Premium"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Default plans cannot be deleted",
+            "example": false
+          },
+          "is_displayed_in_panel": {
+            "type": "boolean",
+            "description": "Can be sold from the panel and this API",
+            "example": true
+          },
+          "is_displayed_in_robot": {
+            "type": "boolean",
+            "description": "Can be sold from your Telegram bot",
+            "example": true
+          },
+          "is_archived": {
+            "type": "boolean",
+            "example": false
+          },
+          "index": {
+            "type": "integer",
+            "description": "Sort position",
+            "example": 1
+          },
+          "clients_count": {
+            "type": "integer",
+            "description": "Users who have or had this plan",
+            "example": 12
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "CreditTime": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Use as credit_time_id",
+            "example": 3
+          },
+          "period": {
+            "type": "integer",
+            "example": 1
+          },
+          "period_unit": {
+            "type": "string",
+            "example": "Months"
+          },
+          "gift_days": {
+            "type": "integer",
+            "description": "Added when include_gift_days is true",
+            "example": 3
+          },
+          "min_traffic_amount": {
+            "type": "number",
+            "nullable": true,
+            "example": 5
+          },
+          "max_traffic_amount": {
+            "type": "number",
+            "nullable": true,
+            "example": 150
+          },
+          "has_unlimited_traffic": {
+            "type": "boolean",
+            "description": "Whether unlimited plans may use this period",
+            "example": true
+          }
+        }
+      },
+      "Coupon": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Coupon ID",
+            "example": "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+          },
+          "coupon_code": {
+            "type": "string",
+            "example": "YALDA"
+          },
+          "amount": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Fixed discount in IRT",
+            "example": null
+          },
+          "per_cent": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Percentage discount",
+            "example": 20
+          },
+          "using_count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Maximum uses; null means unlimited",
+            "example": 100
+          },
+          "used_count": {
+            "type": "integer",
+            "example": 4
+          },
+          "start_date": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tehran time (UTC+03:30)",
+            "example": "2026-12-20 00:00:00"
+          },
+          "end_date": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tehran time (UTC+03:30)",
+            "example": "2026-12-22 00:00:00"
+          },
+          "is_active": {
+            "type": "boolean",
+            "example": true
+          },
+          "is_applied_to_all_plans": {
+            "type": "boolean",
+            "example": false
+          },
+          "plan_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Empty when the coupon applies to all plans"
+          }
+        }
+      },
+      "Balance": {
+        "type": "object",
+        "properties": {
+          "wallet_balance": {
+            "type": "number",
+            "example": 250000
+          },
+          "currency": {
+            "type": "string",
+            "example": "IRT"
+          },
+          "debt_amount": {
+            "type": "number",
+            "description": "Debt recorded on your account",
+            "example": 0
+          },
+          "current_invoice_amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "This month’s invoice so far; null when you are not invoiced",
+            "example": 60000
+          },
+          "unpaid_invoices_amount": {
+            "type": "number",
+            "description": "Total of unpaid invoices",
+            "example": 0
+          },
+          "credit_limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Credit allowed above your wallet; null means no limit",
+            "example": 50000
+          },
+          "available_credit": {
+            "type": "number",
+            "nullable": true,
+            "description": "credit_limit + wallet_balance - current_invoice_amount. New users and plans are refused when their price is above this. Null when there is no limit.",
+            "example": 240000
+          },
+          "is_blocked_by_unpaid_invoice": {
+            "type": "boolean",
+            "description": "True when an invoice older than 7 days is unpaid and your account blocks sales until it is paid",
+            "example": false
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Invalid or missing API token",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The action is not allowed for this record",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Record not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ValidationFailed": {
+        "description": "Invalid input, or an ID that does not belong to the authenticated seller",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationError"
+            }
+          }
+        }
+      }
+    }
+  }
+}

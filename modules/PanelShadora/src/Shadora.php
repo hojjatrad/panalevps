@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\PanelShadora;
+
+use App\Vpn\Data\PanelUser;
+use App\Vpn\Data\UserSpec;
+use App\Vpn\Detect\ProbeResults;
+use App\Vpn\Driver;
+use App\Vpn\PanelException;
+use Illuminate\Support\Str;
+
+/**
+ * SHADORA (Seller External API v1.2.0).
+ *
+ * حجم و مدت کاربر از «پلن» فروشنده خوانده می‌شود، پس هر پلن فروشنده به‌عنوان Inbound دیده می‌شود
+ * و محصول ربات با انتخاب آن پلن، کاربر را می‌سازد. تمدید روی همان پلن با افزودن روز انجام می‌شود.
+ * تغییر مستقیم حجم روی این پنل ممکن نیست؛ ربات آن را نادیده می‌گیرد و در گزارش یادآوری می‌شود.
+ */
+final class Shadora extends Driver
+{
+    private const GB = 1024 ** 3;
+
+    /** حداکثر روزی که یک بار به extend-plan داده می‌شود (طبق مستندات API). */
+    private const MAX_EXTEND_DAYS = 100;
+
+    public static function key(): string
+    {
+        return 'shadora';
+    }
+
+    public static function label(): string
+    {
+        return 'SHADORA';
+    }
+
+    public static function color(): string
+    {
+        return '#7c3aed';
+    }
+
+    public static function authMethods(): array
+    {
+        return ['api_key'];
+    }
+
+    public static function probes(): array
+    {
+        return ['seller/balance', 'clients/get-enabled-plans', 'plans/options'];
+    }
+
+    /** بدون توکن، هر سه مسیر اختصاصی این API باید 401 یا 403 بدهند. */
+    public static function fingerprint(ProbeResults $probes): int
+    {
+        $locked = count(array_filter(self::probes(), fn (string $path): bool => in_array($probes->status($path), [401, 403], true)));
+
+        return match ($locked) {
+            3 => 95,
+            2 => 60,
+            default => 0,
+        };
+    }
+
+    public function authenticate(): void
+    {
+        $this->api('GET', 'seller/balance');
+    }
+
+    public function capabilities(): array
+    {
+        return ['read' => true, 'list' => true, 'create' => true, 'update' => true, 'toggle' => true, 'delete' => true, 'usage' => true, 'reset' => false, 'subscription' => true, 'links' => false, 'revoke' => false, 'device_limit' => false, 'on_hold' => true];
+    }
+
+    public function enforcesLimits(): bool
+    {
+        return false;
+    }
+
+    /** @return array{label:string,inbounds:list<array<string,mixed>>} */
+    public function structure(): array
+    {
+        return [
+            'label' => 'پلن',
+            'inbounds' => array_values(array_map(fn (array $plan): array => [
+                'id' => (string) $plan['id'], 'name' => (string) ($plan['title'] ?? 'پلن'), 'protocol' => (string) ($plan['full_period_text'] ?? ''), 'port' => null, 'enabled' => true,
+            ], $this->plans())),
+        ];
+    }
+
+    public function stats(): array
+    {
+        $total = $this->api('GET', 'clients', ['page' => 1, 'recordPerPage' => 1])['total_clients'] ?? null;
+
+        return ['version' => null, 'users' => is_numeric($total) ? (int) $total : null, 'online' => null];
+    }
+
+    public function createUser(UserSpec $spec): PanelUser
+    {
+        $plan = (string) ($spec->inbounds[0] ?? ($this->plans()[0]['id'] ?? ''));
+        if ($plan === '') {
+            throw new PanelException('missing', 'روی SHADORA پلن قابل فروشی پیدا نشد.', 'در پنل فروشنده یک پلن بسازید و گزینه نمایش در پنل را روشن کنید.');
+        }
+        // نام کاربری را خود پنل با پیشوند فروشنده می‌سازد؛ نام پیشنهادی ربات استفاده نمی‌شود
+        $created = $this->api('POST', 'clients/store', [
+            'password' => (string) ($spec->keep['password'] ?? Str::random(8)),
+            'plan_id' => $plan,
+            'enable_plan_after_first_login' => $spec->onHold ? 'true' : 'false',
+            ...($spec->telegramId !== null ? ['telegram_id' => (string) $spec->telegramId] : []),
+        ], true);
+        $id = (string) ($created['client_id'] ?? '');
+        if ($id === '') {
+            throw new PanelException('response', 'SHADORA کاربر را ساخت اما شناسه‌ای برنگرداند.', 'کاربر را در پنل فروشنده بررسی کنید و دوباره امتحان کنید.');
+        }
+        if (! $spec->enabled) {
+            $this->setEnabled($id, false);
+        }
+
+        return $this->getUser($id);
+    }
+
+    public function getUser(string $id): PanelUser
+    {
+        return $this->toUser($this->client($id));
+    }
+
+    public function updateUser(string $id, UserSpec $spec): PanelUser
+    {
+        $client = $this->client($id);
+        $plan = $this->activePlan($client);
+        // فقط افزایش مدت پشتیبانی می‌شود؛ کاهش تاریخ انقضا روی این پنل ممکن نیست
+        $current = self::time($plan['expire_date'] ?? null);
+        if ($spec->expiresAt !== null && $current !== null && ! ($plan['is_in_queue'] ?? false)) {
+            $days = (int) round(($spec->expiresAt->getTimestamp() - $current->getTimestamp()) / 86400);
+            for ($left = $days; $left > 0; $left -= self::MAX_EXTEND_DAYS) {
+                $this->api('POST', 'clients/extend-plan', ['id' => $id, 'client_plan_id' => (string) $plan['id'], 'extend_days' => min(self::MAX_EXTEND_DAYS, $left)]);
+            }
+        }
+        if ((bool) ($client['is_active'] ?? true) !== $spec->enabled) {
+            $this->setEnabled($id, $spec->enabled);
+        }
+
+        return $this->getUser($id);
+    }
+
+    public function setEnabled(string $id, bool $enabled): void
+    {
+        $this->api('POST', 'clients/update-is-active', ['id' => $id, 'is_active' => $enabled]);
+    }
+
+    public function deleteUser(string $id): void
+    {
+        $this->api('POST', 'clients/delete', ['id' => $id]);
+    }
+
+    public function listUsers(): iterable
+    {
+        for ($page = 1; ; $page++) {
+            $result = (array) ($this->api('GET', 'clients', ['page' => $page, 'recordPerPage' => 100])['clients'] ?? []);
+            foreach ((array) ($result['data'] ?? []) as $client) {
+                if (is_array($client)) {
+                    yield $this->toUser($client);
+                }
+            }
+            if ($page >= (int) ($result['last_page'] ?? 1)) {
+                return;
+            }
+        }
+    }
+
+    /** @return array<string,mixed> */
+    private function client(string $id): array
+    {
+        $client = $this->api('GET', 'clients/show', ['id' => $id])['client'] ?? null;
+        if (! is_array($client)) {
+            throw PanelException::notFound();
+        }
+
+        return $client;
+    }
+
+    /**
+     * @param  array<string,mixed>  $client
+     * @return array<string,mixed>
+     */
+    private function activePlan(array $client): array
+    {
+        $plan = $client['active_plan'] ?? null;
+        if (! is_array($plan)) {
+            throw new PanelException('not_found', 'این کاربر روی SHADORA پلن فعال ندارد.', 'پلن را از پنل فروشنده اضافه کنید.');
+        }
+
+        return $plan;
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function plans(): array
+    {
+        return array_values(array_filter((array) ($this->api('GET', 'clients/get-enabled-plans')['plans'] ?? []), 'is_array'));
+    }
+
+    /**
+     * @param  array<string,mixed>  $data
+     * @return array<mixed>
+     */
+    private function api(string $method, string $path, array $data = [], bool $form = false): array
+    {
+        $request = $this->http()->withToken($this->credential('api_key'));
+        if ($form) {
+            $request = $request->asMultipart();
+        }
+
+        return (array) $this->ensureOk($this->send($request, $method, $path, $data))->json();
+    }
+
+    /** @param array<string,mixed> $client */
+    private function toUser(array $client): PanelUser
+    {
+        $plan = is_array($client['active_plan'] ?? null) ? $client['active_plan'] : [];
+        // حجم و مصرف پلن بر حسب گیگابایت است؛ traffic_amount = null یعنی نامحدود (صفر در ربات)
+        $volume = is_numeric($plan['traffic_amount'] ?? null) ? (int) round((float) $plan['traffic_amount'] * self::GB) : 0;
+        $used = (int) round((float) ($plan['used_traffic'] ?? 0) * self::GB);
+        $status = match (true) {
+            ! ($client['is_active'] ?? true) => 'disabled',
+            ($client['is_expired'] ?? false) || $plan === [] => 'expired',
+            (bool) ($plan['is_in_queue'] ?? false) => 'on_hold',
+            $volume > 0 && $used >= $volume => 'limited',
+            default => 'active',
+        };
+        $password = (string) ($client['password'] ?? '');
+        $link = $client['subscription_link'] ?? null;
+
+        return new PanelUser(
+            id: (string) $client['id'], username: (string) ($client['username'] ?? $client['id']), status: $status, usedBytes: $used, volumeBytes: $volume,
+            expiresAt: self::time($plan['expire_date'] ?? $client['expire_date'] ?? null), subscriptionUrl: is_string($link) ? $this->absolute($link) : null,
+            meta: ['keep' => $password !== '' ? ['password' => $password] : []],
+        );
+    }
+}
