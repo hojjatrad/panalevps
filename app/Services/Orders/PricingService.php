@@ -113,7 +113,8 @@ final class PricingService
             $lines[] = ['label' => 'تخفیف ویژه', 'amount' => $product->sale_price - $price];
             $price = (int) $product->sale_price;
         }
-        if ($reseller !== null && ! $base['tier'] && ($percent = (float) $reseller->tier?->discount_percent) > 0) {
+        // محصول نماینده را خود نماینده قیمت‌گذاری می‌کند؛ تخفیف سطح مدیر روی آن اعمال نمی‌شود
+        if ($reseller !== null && ! $base['tier'] && $product->owner_reseller_id === null && ($percent = (float) $reseller->tier?->discount_percent) > 0) {
             $cut = (int) floor($price * $percent / 100);
             $lines[] = ['label' => 'تخفیف نمایندگی '.Fa::digits(rtrim(rtrim(number_format($percent, 2), '0'), '.')).'٪', 'amount' => -$cut];
             $price -= $cut;
@@ -168,6 +169,10 @@ final class PricingService
     {
         if (! $bot->isReseller() || $bot->reseller_id === null) {
             return $product->cost;
+        }
+        // محصول خود نماینده: کیف پولش با قیمت پایه‌ای کم می‌شود که مدیر تعیین کرده
+        if ($product->owner_reseller_id !== null && $product->owner_reseller_id === $bot->reseller_id) {
+            return (int) $product->cost;
         }
         $reseller = Reseller::query()->with('tier')->find($bot->reseller_id);
         $base = $this->basePrice($product, $input, null, $reseller?->tier_id);

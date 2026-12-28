@@ -272,6 +272,14 @@ final class OrderService
         if ($product->stock !== null && $product->stock < $quantity) {
             throw new ShopException('موجودی این محصول تمام شده است.');
         }
+        if ($product->owner_reseller_id !== null) {
+            if (! Reseller::query()->whereKey($product->owner_reseller_id)->active()->exists()) {
+                throw new ShopException('این محصول در حال حاضر فروخته نمی‌شود.');
+            }
+            if ((int) $product->cost < 1) {
+                throw new ShopException('قیمت پایه این محصول هنوز توسط مدیر تعیین نشده است.');
+            }
+        }
         $reseller = $this->pricing->resellerOf($user);
         if ($product->audience === 'reseller' && $reseller === null) {
             throw new ShopException('این محصول مخصوص نمایندگان است.');
