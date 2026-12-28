@@ -16,6 +16,7 @@ use App\Panel\Field;
 use App\Panel\Filter;
 use App\Panel\Resource;
 use App\Services\Notify\ServiceDelivery;
+use App\Services\Orders\ReservationService;
 use App\Services\Vpn\ServiceManager;
 use Illuminate\Database\Eloquent\Model;
 
@@ -153,6 +154,11 @@ final class ServiceResource extends Resource
 
                 return 'حجم اضافه شد.';
             })->permission('quota')->fields(Field::decimal('gb', 'چند گیگ')->required()->rules('min:0.1'))->visible(fn (Service $s): bool => $live($s) && $s->volume_bytes > 0)->bulk(),
+            Action::make('reserve', 'رزرو بعد از این سرویس', 'calendar-plus', function (Service $s, array $in): string {
+                app(ReservationService::class)->reserveForAdmin($s, Product::query()->findOrFail((int) $in['product_id']));
+
+                return 'رزرو ثبت شد و بدون هزینه است؛ بعد از پایان این سرویس، سرویس رزروی ساخته و فعال می‌شود.';
+            })->fields(Field::select('product_id', 'محصول', fn (): array => Product::query()->orderBy('name')->pluck('name', 'id')->all())->required()),
             Action::make('add_days', 'افزودن زمان', 'calendar-plus', function (Service $s, array $in) use ($manager): string {
                 $manager()->addDays($s, (int) $in['days']);
 

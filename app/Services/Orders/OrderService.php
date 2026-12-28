@@ -163,14 +163,19 @@ final class OrderService
             if (! $this->chargeReseller($order)) {
                 return;
             }
-            $services = match ($order->type) {
-                OrderType::New => $this->services->provision($order),
-                OrderType::Renew => [$this->services->renew($this->target($order), $order->product ?? throw new ShopException('محصول این سفارش حذف شده است.'), $order)],
-                OrderType::Volume => [$this->services->addVolume($this->target($order), (int) $order->input('units') * 1024 ** 3)],
-                OrderType::Days => [$this->services->addDays($this->target($order), (int) $order->input('units'))],
-                OrderType::Location => [$this->services->migrate($this->target($order), $this->services->serverFor($this->target($order), (int) $order->input('server_id')))],
-                OrderType::GiftCard => $this->issueGiftCard($order),
-            };
+            if ($order->type === OrderType::New && $order->input('reserve_after') !== null) {
+                app(ReservationService::class)->create($order); // سرویس بعداً، بعد از پایان سرویس قبلی ساخته می‌شود
+                $services = [];
+            } else {
+                $services = match ($order->type) {
+                    OrderType::New => $this->services->provision($order),
+                    OrderType::Renew => [$this->services->renew($this->target($order), $order->product ?? throw new ShopException('محصول این سفارش حذف شده است.'), $order)],
+                    OrderType::Volume => [$this->services->addVolume($this->target($order), (int) $order->input('units') * 1024 ** 3)],
+                    OrderType::Days => [$this->services->addDays($this->target($order), (int) $order->input('units'))],
+                    OrderType::Location => [$this->services->migrate($this->target($order), $this->services->serverFor($this->target($order), (int) $order->input('server_id')))],
+                    OrderType::GiftCard => $this->issueGiftCard($order),
+                };
+            }
             $order->update(['status' => OrderStatus::Completed, 'completed_at' => now(), 'error' => null, 'service_id' => $order->service_id ?? ($services[0]->id ?? null)]);
         } catch (Throwable $e) {
             $order->update(['error' => Str::limit($e->getMessage(), 480)]);

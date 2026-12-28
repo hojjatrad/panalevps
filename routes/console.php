@@ -25,6 +25,7 @@ $task('servers')->everyFiveMinutes();
 $task('usage', 20)->everyTenMinutes();
 $task('reminders', 20)->everyTenMinutes();
 $task('renew', 20)->everyFifteenMinutes();
+$task('reservations')->everyMinute();
 $task('rates')->everyTenMinutes();
 $task('backup', 60)->hourly();
 $task('tiers')->dailyAt('01:20');

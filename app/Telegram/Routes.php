@@ -32,6 +32,7 @@ final class Routes
             ->callbacks(ServiceHandler::class, [
                 's' => 'index', 'sv' => 'view', 'sl' => 'link', 'sc' => 'configs', 'sr' => 'renew', 'srp' => 'renewWith', 'sa' => 'toggleAuto', 'sg' => 'addVolume', 'sd' => 'addDays', 'sgx' => 'buyVolume', 'sdx' => 'buyDays', 'st' => 'toggle', 'sx' => 'askRevoke', 'sxx' => 'revoke',
                 'sm' => 'locations', 'smm' => 'changeLocation', 'sp' => 'protocols', 'spp' => 'changeProtocol', 'sf' => 'askTransfer', 'sfc' => 'transfer', 'sac' => 'account', 'sap' => 'newPassword', 'sao' => 'askPassword', 'saa' => 'toggleAccount', 'sal' => 'logoutAll', 'srn' => 'askName', 'sdl' => 'askDelete', 'sdd' => 'delete', 'scl' => 'askClaim',
+                'srb' => 'reserveProducts', 'srbp' => 'reserveTargets', 'srbs' => 'reserveWith', 'sw' => 'reservations', 'swx' => 'cancelReservation',
             ])
             ->states(ServiceHandler::class, ['addon' => 'addonTyped', 'service_transfer' => 'transferTyped', 'app_password' => 'passwordTyped', 'service_name' => 'nameTyped', 'claim' => 'claimTyped'])
             ->callbacks(TicketHandler::class, ['t' => 'index', 'tn' => 'create', 'td' => 'department', 'tv' => 'view', 'tr' => 'askReply', 'tc' => 'close', 'tt' => 'rate'])

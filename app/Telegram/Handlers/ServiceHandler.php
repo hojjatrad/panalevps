@@ -10,6 +10,7 @@ use App\Enums\ServiceStatus;
 use App\Exceptions\ShopException;
 use App\Models\AppAccount;
 use App\Models\Inbound;
+use App\Models\Reservation;
 use App\Models\Service;
 use App\Repositories\ServiceRepository;
 use App\Repositories\UserRepository;
@@ -18,6 +19,7 @@ use App\Services\Notify\ServiceDelivery;
 use App\Services\Orders\Checkout;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\PricingService;
+use App\Services\Orders\ReservationService;
 use App\Services\Orders\Storefront;
 use App\Services\Vpn\CredentialService;
 use App\Services\Vpn\SelfCare;
@@ -50,6 +52,9 @@ final class ServiceHandler
         foreach ($services as $s) {
             $left = $s->daysLeft() !== null && $s->status === ServiceStatus::Active ? ' • '.Fa::days($s->daysLeft()) : '';
             $screen->row(Btn::cb($s->status->emoji().' '.$s->name.$left, 'sv:'.$s->id));
+        }
+        if (Reservation::query()->where('user_id', $ctx->user->id)->where('status', Reservation::WAITING)->exists()) {
+            $screen->row(Btn::cb(bt('reservation.button'), 'sw'));
         }
         $ctx->show($screen->row($page > 1 ? Btn::cb(bt('common.newer'), 's:'.($page - 1)) : null, $total > $page * self::PER_PAGE ? Btn::cb(bt('common.older'), 's:'.($page + 1)) : null)
             ->row(Btn::cb(bt('service.claim'), 'scl'))->back());
@@ -152,6 +157,7 @@ final class ServiceHandler
             throw new ShopException(bt('service.no_plan'));
         }
         $screen = Screen::make(bt('service.renew_text', ['name' => $s->name, 'mode' => bt(setting('services.renew_mode', 'reset') === 'add' ? 'service.renew_add' : 'service.renew_reset')]));
+        $screen->row(Btn::cb(bt('reservation.button_renew'), "srb:{$s->id}"));
         foreach ($plans as $p) {
             $price = $p->type === 'custom' ? '' : ' | '.Fa::money($this->pricing->unitPrice($ctx->user, $p)[0]);
             $screen->row(Btn::cb(($p->id === $s->product_id ? '🔄 ' : '📦 ').$p->name.$price, "srp:{$s->id}:{$p->id}", $p->id === $s->product_id ? 'success' : null));
@@ -391,6 +397,62 @@ final class ServiceHandler
         $service = $this->manager->import($found[0], $found[1]->id, $ctx->user);
         $ctx->clearState();
         $this->view($ctx, $service->load('server.location', 'product'), bt('service.claimed'));
+    }
+
+    /** پلن‌های رزرو؛ همان پلن‌های تمدید. */
+    public function reserveProducts(Ctx $ctx): void
+    {
+        $s = $this->own($ctx, $ctx->arg(0));
+        $plans = $this->shop->renewalPlans($ctx->user, $s);
+        if ($plans->isEmpty()) {
+            throw new ShopException(bt('service.no_plan'));
+        }
+        $screen = Screen::make(bt('reservation.pick_plan'));
+        foreach ($plans as $p) {
+            $price = $p->type === 'custom' ? '' : ' | '.Fa::money($this->pricing->unitPrice($ctx->user, $p)[0]);
+            $screen->row(Btn::cb('📦 '.$p->name.$price, "srbp:{$s->id}:{$p->id}"));
+        }
+        $ctx->show($screen->back("sv:{$s->id}"));
+    }
+
+    /** سرویس‌های خود مشتری که رزرو بعد از پایانشان انجام می‌شود. */
+    public function reserveTargets(Ctx $ctx): void
+    {
+        $s = $this->own($ctx, $ctx->arg(0));
+        $product = $this->shop->product($ctx->user, $ctx->arg(1)) ?? throw new ShopException(bt('shop.product_gone'));
+        $screen = Screen::make(bt('reservation.pick_target', ['product' => $product->name]));
+        $targets = Service::query()->where('user_id', $ctx->user->id)
+            ->where('status', '!=', ServiceStatus::Deleted)->where('status', '!=', ServiceStatus::Pending)->orderBy('id')->get();
+        foreach ($targets as $target) {
+            $screen->row(Btn::cb('🔗 '.$target->name.($target->id === $s->id ? ' (همین سرویس)' : ''), "srbs:{$product->id}:{$target->id}"));
+        }
+        $ctx->show($screen->back("srbp:{$s->id}:{$product->id}"));
+    }
+
+    public function reserveWith(Ctx $ctx): void
+    {
+        $product = $this->shop->product($ctx->user, $ctx->arg(0)) ?? throw new ShopException(bt('shop.product_gone'));
+        $after = $this->own($ctx, $ctx->arg(1));
+        app(ShopHandler::class)->invoice($ctx, app(ReservationService::class)->book($ctx->user, $product, $after));
+    }
+
+    /** رزروهایی که هنوز فعال نشده‌اند؛ هرکدام را می‌شود لغو و پول را گرفت. */
+    public function reservations(Ctx $ctx, ?string $notice = null): void
+    {
+        $rows = Reservation::query()->where('user_id', $ctx->user->id)->where('status', Reservation::WAITING)
+            ->with(['product', 'afterService'])->orderBy('id')->get();
+        $screen = Screen::make(($notice !== null ? $notice."\n\n" : '').bt($rows->isEmpty() ? 'reservation.none' : 'reservation.list'));
+        foreach ($rows as $r) {
+            $screen->row(Btn::cb(bt('reservation.cancel_button', ['name' => $r->product?->name ?? '']), 'swx:'.$r->id));
+        }
+        $ctx->show($screen->back('s'));
+    }
+
+    public function cancelReservation(Ctx $ctx): void
+    {
+        $r = Reservation::query()->where('user_id', $ctx->user->id)->whereKey($ctx->arg(0))->first() ?? throw new ShopException(bt('reservation.gone'));
+        app(ReservationService::class)->cancel($r);
+        $this->reservations($ctx, bt('reservation.cancelled'));
     }
 
     private function own(Ctx $ctx, int $id): Service
