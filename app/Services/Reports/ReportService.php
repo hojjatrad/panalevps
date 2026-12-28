@@ -171,7 +171,7 @@ final class ReportService
         return Reseller::query()->with('user')->find($id);
     }
 
-    /** @return array<string,int|string> */
+    /** @return array{id:int,name:string,sales:int,profit:int,orders:int,deposits:int,purchases:int,balance:int,debt:int,services:int,products:int} */
     public function resellerRow(Reseller $r, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $own = (int) Order::query()->where('user_id', $r->user_id)->where('status', OrderStatus::Completed)->whereBetween('completed_at', [$from, $to])->sum('total');
@@ -180,11 +180,11 @@ final class ReportService
         $wallet = WalletTransaction::query()->where('user_id', $r->user_id)->whereBetween('created_at', [$from, $to]);
 
         return [
-            'id' => $r->id,
-            'name' => $r->title,
+            'id' => (int) $r->id,
+            'name' => (string) $r->title,
             'sales' => $own + $cost,
             'profit' => (int) (clone $sold)->sum('total') - $cost,
-            'orders' => (clone $sold)->count(),
+            'orders' => (int) (clone $sold)->count(),
             'deposits' => (int) (clone $wallet)->where('type', TxType::Deposit)->sum('amount'),
             'purchases' => abs((int) (clone $wallet)->where('type', TxType::Wholesale)->sum('amount')),
             'balance' => (int) (User::query()->find($r->user_id)?->balance ?? 0),
