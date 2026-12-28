@@ -72,7 +72,8 @@ final class InboundService
             return [];
         }
         if ($wanted === []) {
-            $wanted = $this->ids($server, $rows->filter(fn (Inbound $i): bool => $i->sells())->sortBy('sort')->pluck('remote_id')->all());
+            // اگر محصول هیچ پلنی انتخاب نکرده باشد، فقط اولین پلن فعال سرور استفاده می‌شود (نه همه پلن‌ها، که پلن تست را هم وارد می‌کرد)
+            $wanted = $this->ids($server, $rows->filter(fn (Inbound $i): bool => $i->sells())->sortBy('sort')->take(1)->pluck('remote_id')->all());
         }
         $left = array_values(array_filter($wanted, fn (int|string $id): bool => ! $off->has((string) $id)));
 

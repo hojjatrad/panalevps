@@ -91,6 +91,25 @@ final class ProductResource extends Resource
         ];
     }
 
+    /**
+     * همه پلن‌های همه سرورها برای انتخاب در یک منو. کلید «شناسه‌سرور:شناسه‌پلن» است.
+     *
+     * @return array<string,string>
+     */
+    private function plansOptions(): array
+    {
+        $options = [];
+        $servers = Server::query()->with(['inbounds' => fn ($q) => $q->whereNull('missing_at')->orderBy('sort')->orderBy('id')])->orderBy('sort')->limit(300)->get();
+        foreach ($servers as $server) {
+            foreach ($server->inbounds as $inbound) {
+                $state = $inbound->sells() ? '' : ' (خاموش)';
+                $options[$server->id.':'.$inbound->remote_id] = $server->name.' · '.($inbound->name ?: $inbound->remote_id).' · '.(string) $inbound->protocol.$state;
+            }
+        }
+
+        return $options;
+    }
+
     /** @return list<array<string,mixed>> */
     private function serverOptions(): array
     {
@@ -189,6 +208,22 @@ final class ProductResource extends Resource
 
                 return 'قیمت تغییر کرد.';
             })->fields(Field::select('direction', 'جهت', ['up' => 'افزایش', 'down' => 'کاهش'])->required()->default('up'), Field::decimal('percent', 'درصد')->required()->rules('max:90'), Field::number('round', 'گرد کردن به')->default(1000)->suffix('تومان'))->bulk(true),
+            Action::make('plan', 'انتخاب پلن از سرور', 'list-checks', function (Product $p, array $in): string {
+                $byServer = [];
+                foreach ((array) ($in['plans'] ?? []) as $key) {
+                    [$serverId, $remote] = array_pad(explode(':', (string) $key, 2), 2, '');
+                    if ((int) $serverId > 0 && $remote !== '') {
+                        $byServer[(int) $serverId][] = $remote;
+                    }
+                }
+                $sync = [];
+                foreach ($byServer as $serverId => $remotes) {
+                    $sync[$serverId] = ['inbounds' => json_encode(array_values(array_unique($remotes)))];
+                }
+                $p->servers()->sync($sync);
+
+                return $sync === [] ? 'اتصال محصول به سرورها برداشته شد.' : 'محصول روی پلن‌های انتخابی ساخته می‌شود.';
+            })->fields(Field::multi('plans', 'پلن‌های سرور', fn (): array => $this->plansOptions())->required())->confirm('سرورهای قبلی این محصول با انتخاب جدید جایگزین می‌شوند. ادامه می‌دهید؟'),
             Action::make('attach', 'وصل کردن به سرور', 'hard-drives', function (Product $p, array $in): string {
                 $p->servers()->syncWithoutDetaching([(int) $in['server_id']]);
 
