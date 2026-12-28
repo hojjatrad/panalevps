@@ -9,6 +9,7 @@ use App\Models\Server;
 use App\Services\Notify\Notifier;
 use App\Services\Notify\ReminderService;
 use App\Services\Orders\PaymentService;
+use App\Services\Orders\ReservationService;
 use App\Services\RateService;
 use App\Services\Resellers\ResellerService;
 use App\Services\System\BackupService;
@@ -36,7 +37,7 @@ final class RunTask extends Command
             $count = match ($task) {
                 'pulse' => $this->pulse(), 'payments' => app(PaymentService::class)->sweep(), 'recover' => app(MaintenanceService::class)->recoverOrders(), 'broadcasts' => app(MaintenanceService::class)->broadcasts(),
                 'servers' => app(ServerMonitor::class)->checkAll(), 'usage' => $this->usage(), 'reminders' => app(ReminderService::class)->services() + app(ReminderService::class)->abandoned(), 'renew' => app(RenewalService::class)->run(),
-                'reservations' => app(\App\Services\Orders\ReservationService::class)->run(), 'rates' => count(app(RateService::class)->refresh()), 'tiers' => app(ResellerService::class)->upgradeTiers(), 'backup' => app(BackupService::class)->scheduled() !== null ? 1 : 0, 'cleanup' => app(MaintenanceService::class)->cleanup() + $this->licenses(),
+                'reservations' => app(ReservationService::class)->run(), 'rates' => count(app(RateService::class)->refresh()), 'tiers' => app(ResellerService::class)->upgradeTiers(), 'backup' => app(BackupService::class)->scheduled() !== null ? 1 : 0, 'cleanup' => app(MaintenanceService::class)->cleanup() + $this->licenses(),
                 default => null,
             };
         } catch (Throwable $e) {
