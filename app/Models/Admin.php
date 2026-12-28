@@ -24,7 +24,7 @@ class Admin extends Authenticatable
     protected function casts(): array
     {
         return [
-            'password' => 'hashed', 'telegram_id' => 'integer', 'bot_ids' => 'array', 'allowed_ips' => 'array', 'two_factor_secret' => 'encrypted', 'two_factor_recovery' => 'encrypted:array',
+            'password' => 'hashed', 'telegram_id' => 'integer', 'bot_ids' => 'array', 'custom_permissions' => 'array', 'allowed_ips' => 'array', 'two_factor_secret' => 'encrypted', 'two_factor_recovery' => 'encrypted:array',
             'two_factor_at' => 'datetime', 'preferences' => 'array', 'is_active' => 'boolean', 'last_login_at' => 'datetime',
         ];
     }
@@ -46,7 +46,8 @@ class Admin extends Authenticatable
         if (! $this->is_active || $this->role === null || ! $this->role->is_active) {
             return false;
         }
-        $granted = $this->role->permissions ?? [];
+        // دسترسی اختصاصی مدیر (مثلاً نماینده) جای دسترسی نقش را می‌گیرد؛ خالی یعنی همان نقش
+        $granted = $this->custom_permissions ?? $this->role->permissions ?? [];
         [$section] = explode('.', $permission, 2);
 
         return in_array('*', $granted, true) || in_array($permission, $granted, true) || in_array($section.'.*', $granted, true);

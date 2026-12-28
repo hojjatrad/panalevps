@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Panel\Resources;
 
+use App\Core\Security\Permissions;
 use App\Core\Support\Fa;
 use App\Enums\ServiceStatus;
 use App\Enums\TxType;
@@ -147,9 +148,29 @@ final class ResellerResource extends Resource
         return [Filter::make('tier_id', 'سطح', fn (): array => ResellerTier::query()->pluck('name', 'id')->all()), Filter::make('billing', 'حساب', ['prepaid' => 'پیش‌پرداخت', 'postpaid' => 'پس‌پرداخت'])];
     }
 
+    /** @return array<string,string> همه دسترسی‌هایی که می‌شود به نماینده داد، با نام فارسی */
+    private static function permissionOptions(): array
+    {
+        $options = [];
+        foreach (ResellerService::PERMISSIONS as $key) {
+            [$section, $action] = explode('.', $key, 2);
+            $label = Permissions::ALL[$section]['label'] ?? $section;
+            $options[$key] = $action === '*' ? $label.' (همه کارها)' : $label.' · '.(Permissions::ALL[$section]['actions'][$action] ?? $action);
+        }
+
+        return $options;
+    }
+
     public function actions(): array
     {
         return [
+            Action::make('access', 'دسترسی‌های نماینده', 'key', function (Reseller $r, array $in): string {
+                $known = array_flip(ResellerService::PERMISSIONS);
+                $picked = array_values(array_unique(array_filter((array) ($in['permissions'] ?? []), fn ($p): bool => isset($known[$p]))));
+                Admin::query()->findOrFail($r->admin_id)->update(['custom_permissions' => $picked]);
+
+                return 'دسترسی‌های این نماینده ذخیره شد.';
+            })->fields(Field::multi('permissions', 'دسترسی‌های فعال', self::permissionOptions())->required()->help('فقط کارهایی که اینجا انتخاب شوند در پنل نماینده باز می‌شوند.'))->confirm('دسترسی‌های قبلی این نماینده با انتخاب جدید جایگزین می‌شود. ادامه می‌دهید؟'),
             Action::make('settle', 'ثبت تسویه', 'hand-coins', function (Reseller $r, array $in, Admin $by): string {
                 app(WalletService::class)->apply($r->user, TxType::Settlement, (int) $in['amount'], 'تسویه نماینده'.(! empty($in['note']) ? ': '.$in['note'] : ''), 'settle:'.Str::uuid(), $r, ['admin' => $by->id]);
 
