@@ -183,7 +183,7 @@ final class ProductResource extends Resource
     public function saved(Model $record, array $input, bool $created): void
     {
         if ($created && $record->getAttribute('owner_reseller_id') !== null) {
-            $owner = (string) (Reseller::query()->find($record->getAttribute('owner_reseller_id'))?->title ?? '');
+            $owner = (string) Reseller::query()->whereKey($record->getAttribute('owner_reseller_id'))->value('title');
             $product = (string) $record->getAttribute('name');
             app(Notifier::class)->admins(null, 'resellers', fn (): Screen => Screen::make(bt('admin.note_reseller_product', ['reseller' => $owner, 'product' => $product])));
         }

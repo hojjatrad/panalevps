@@ -217,7 +217,7 @@ final class CustomerTest extends BotTestCase
         app(WalletService::class)->apply($customer->user(), TxType::Deposit, 100000, 'شارژ');
         $customer->tap('خرید سرویس')->tap('۳۰ گیگ')->tap('خرید')->tap('از کیف پول');
         $this->assertStringContainsString('سرویس شما آماده است', $customer->history());
-        $this->assertSame(110000, $ali->user()->balance);
+        $this->assertSame(100000, $ali->user()->balance); // کیف پول با قیمت پایه کم می‌شود
         $this->assertSame(0, $customer->user()->balance);
         // مالک ربات در ربات خودش مدیر است و در ربات اصلی نه
         $this->chatter('علی', $bot, $ali->id)->start()->see('مدیریت');
@@ -238,7 +238,7 @@ final class CustomerTest extends BotTestCase
         app(WalletService::class)->apply($ali->user(), TxType::Deposit, 200000, 'شارژ');
         $this->assertSame(1, Service::query()->where('status', ServiceStatus::Active)->count());
         $this->assertStringContainsString('سرویس شما آماده است', $customer->history());
-        $this->assertSame(110000, $ali->user()->balance);
+        $this->assertSame(100000, $ali->user()->balance); // کیف پول با قیمت پایه کم می‌شود
         $this->assertSame(1, Reseller::query()->count());
     }
 

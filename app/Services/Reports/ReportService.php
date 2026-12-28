@@ -160,7 +160,11 @@ final class ReportService
         })->sortByDesc('sales')->take($limit)->values();
     }
 
-    /** خلاصهٔ همه نمایندگان در بازه: فروش، سود، واریزی، خرید عمده، بدهی و موجودی. */
+    /**
+     * خلاصهٔ همه نمایندگان در بازه: فروش، سود، واریزی، خرید عمده، بدهی و موجودی.
+     *
+     * @return Collection<int, array{id:int,name:string,sales:int,profit:int,orders:int,deposits:int,purchases:int,balance:int,debt:int,services:int,products:int}>
+     */
     public function resellers(CarbonImmutable $from, CarbonImmutable $to, int $limit = 20): Collection
     {
         return Reseller::query()->with('user')->get()->map(fn (Reseller $r): array => $this->resellerRow($r, $from, $to))->sortByDesc('sales')->take($limit)->values();
@@ -187,7 +191,7 @@ final class ReportService
             'orders' => (int) (clone $sold)->count(),
             'deposits' => (int) (clone $wallet)->where('type', TxType::Deposit)->sum('amount'),
             'purchases' => abs((int) (clone $wallet)->where('type', TxType::Wholesale)->sum('amount')),
-            'balance' => (int) (User::query()->find($r->user_id)?->balance ?? 0),
+            'balance' => (int) User::query()->whereKey($r->user_id)->value('balance'),
             'debt' => $r->debt(),
             'services' => Service::query()->where('reseller_id', $r->id)->count(),
             'products' => Product::query()->where('owner_reseller_id', $r->id)->count(),

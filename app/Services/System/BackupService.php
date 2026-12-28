@@ -417,7 +417,7 @@ final class BackupService
         try {
             $botIds = Bot::query()->where('reseller_id', $reseller->id)->pluck('id')->all();
             $tables = [
-                'reseller' => [['id' => $reseller->id, 'title' => $reseller->title, 'billing' => $reseller->billing, 'balance' => (int) (User::query()->find($reseller->user_id)?->balance ?? 0), 'debt' => $reseller->debt()]],
+                'reseller' => [['id' => $reseller->id, 'title' => $reseller->title, 'billing' => $reseller->billing, 'balance' => (int) User::query()->whereKey($reseller->user_id)->value('balance'), 'debt' => $reseller->debt()]],
                 'bots' => Bot::query()->whereIn('id', $botIds)->get(['id', 'name', 'username'])->toArray(),
                 'customers' => User::query()->whereIn('bot_id', $botIds)->get(['id', 'bot_id', 'first_name', 'balance', 'created_at'])->toArray(),
                 'services' => Service::query()->where('reseller_id', $reseller->id)->get(['id', 'user_id', 'name', 'status', 'volume_bytes', 'used_bytes', 'days', 'expires_at', 'price_paid'])->toArray(),

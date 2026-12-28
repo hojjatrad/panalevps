@@ -154,7 +154,7 @@ final class ResellerSecurityTest extends TestCase
         $this->settings(['rates.mode' => 'manual', 'rates.usdt' => 100000]);
         $this->settings(['rates.usdt' => 1, 'rates.margin' => 0], $this->own->id);
         $quote = app(PricingService::class)->product($this->user($this->own)->load('bot'), $this->product(['price_usd' => 2]));
-        $this->assertSame(160000, $quote->cost);
+        $this->assertSame(200000, $quote->cost, 'قیمت پایه ۲ دلار با نرخ مدیر');
         $this->assertFalse(SettingsSchema::editablePerBot('rates.usdt'));
         $this->assertFalse(SettingsSchema::editablePerBot('security.panel_ips'));
         $this->assertFalse(SettingsSchema::editablePerBot('backup.chat'));
