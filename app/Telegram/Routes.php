@@ -40,7 +40,7 @@ final class Routes
             ->callbacks(AccountHandler::class, ['me' => 'profile', 'ph' => 'askPhone', 'nt' => 'notices', 'ref' => 'referral', 'h' => 'help', 'ho' => 'helpOs', 'hv' => 'tutorial', 'q' => 'faq', 'qv' => 'faqView', 'terms' => 'terms', 'web' => 'linkWebsite'])
             ->states(AccountHandler::class, ['phone' => 'phoneSent'])
             ->callbacks(CampaignHandler::class, ['cp' => 'index', 'cpw' => 'wheel', 'cpv' => 'view', 'cps' => 'spin', 'cpj' => 'join'])
-            ->callbacks(ResellerHandler::class, ['rs' => 'open', 'rsa' => 'askApply', 'rsb' => 'bots', 'rsn' => 'askToken', 'rst' => 'toggleBot', 'rss' => 'subs', 'rsi' => 'invoices', 'rsk' => 'apiKey', 'rskn' => 'newApiKey', 'rsl' => 'panelLogin'])
+            ->callbacks(ResellerHandler::class, ['rs' => 'open', 'rsa' => 'askApply', 'rsb' => 'bots', 'rsn' => 'askToken', 'rst' => 'toggleBot', 'rss' => 'subs', 'rsi' => 'invoices', 'rsk' => 'apiKey', 'rskn' => 'newApiKey', 'rsl' => 'panelLogin', 'rsr' => 'report'])
             ->states(ResellerHandler::class, ['reseller_request' => 'applyTyped', 'reseller_token' => 'tokenTyped'])
             ->callbacks(AdminHandler::class, [
                 'a' => 'home', 'a.mt' => 'maintenance', 'a.rp' => 'report', 'a.rr' => 'resellerReport', 'a.rrv' => 'resellerView', 'a.rrb' => 'resellerBackup', 'a.p' => 'receipts', 'a.pv' => 'receipt', 'a.pa' => 'approve', 'a.pr' => 'askReject', 'a.prc' => 'cancelReject', 'a.prx' => 'reject', 'a.u' => 'askUser', 'a.uv' => 'user', 'a.ov' => 'order', 'a.sv' => 'server',
