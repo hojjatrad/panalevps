@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
 final class ResellerService
 {
     /** کارهایی که نماینده در پنل خودش و فقط روی ربات‌های خودش انجام می‌دهد. */
-    public const PERMISSIONS = ['reports.view', 'users.view', 'users.edit', 'users.balance', 'users.message', 'orders.view', 'payments.view', 'payments.approve', 'payments.edit', 'services.view', 'services.edit', 'discounts.*', 'tickets.*', 'marketing.*', 'content.*', 'bots.view', 'bots.edit', 'settings.view', 'settings.edit'];
+    public const PERMISSIONS = ['reports.view', 'users.view', 'users.edit', 'users.balance', 'users.message', 'orders.view', 'payments.view', 'payments.approve', 'payments.edit', 'services.view', 'services.edit', 'discounts.*', 'tickets.*', 'marketing.*', 'content.*', 'bots.view', 'bots.edit', 'settings.view', 'settings.edit', 'catalog.*'];
 
     public function __construct(private readonly BotManager $bots, private readonly Hooks $hooks) {}
 

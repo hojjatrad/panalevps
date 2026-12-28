@@ -9,6 +9,7 @@ use App\Enums\ServiceStatus;
 use App\Models\Category;
 use App\Models\Inbound;
 use App\Models\Product;
+use App\Models\Reseller;
 use App\Models\Server;
 use App\Models\Service;
 use App\Panel\Action;
@@ -67,7 +68,38 @@ final class ProductResource extends Resource
         return true;
     }
 
+    /** نماینده فقط محصولات خودش را می‌بیند؛ قیمت پایه و سرورها را مدیر تعیین می‌کند. */
+    public function query(Builder $query): void
+    {
+        $query->withCount('servers');
+        if (($reseller = $this->ownReseller()) !== null) {
+            $query->where('owner_reseller_id', $reseller->id);
+        }
+    }
+
+    private function ownReseller(): ?Reseller
+    {
+        $admin = $this->admin();
+        if ($admin === null || ($admin->bot_ids ?? []) === []) {
+            return null;
+        }
+
+        return Reseller::query()->where('admin_id', $admin->id)->first();
+    }
+
     public function fields(?Model $record): array
+    {
+        $fields = $this->allFields($record);
+        if ($this->ownReseller() === null) {
+            return $fields;
+        }
+        $hidden = ['servers', 'cost', 'price_usd', 'options.flow'];
+
+        return array_values(array_filter($fields, fn (Field $f): bool => ! in_array($f->name, $hidden, true)));
+    }
+
+    /** @return list<Field> */
+    private function allFields(?Model $record): array
     {
         $fixed = ['volume', 'time', 'unlimited', 'test', 'dedicated'];
 
@@ -128,6 +160,10 @@ final class ProductResource extends Resource
 
     public function saving(array $data, ?Model $record): array
     {
+        if ($record === null && ($reseller = $this->ownReseller()) !== null) {
+            $data['owner_reseller_id'] = $reseller->id;
+            $data['cost'] = 0; // قیمت پایه را مدیر بعد از بررسی تعیین می‌کند
+        }
         $type = $data['type'] ?? $record?->getAttribute('type');
         if ($type === 'unlimited' || $type === 'time') {
             $data['volume_bytes'] = 0;
@@ -180,11 +216,6 @@ final class ProductResource extends Resource
             Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
             Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), Column::number('sold_count', 'فروش')->sortable()->secondary(), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
         ];
-    }
-
-    public function query(Builder $query): void
-    {
-        $query->withCount('servers');
     }
 
     public function with(): array
