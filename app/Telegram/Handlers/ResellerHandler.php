@@ -48,11 +48,20 @@ final class ResellerHandler
             'services' => Fa::digits($user->services()->count()), 'bots' => Fa::digits($bots),
         ]))->row(Btn::cb(bt('shop.open'), 'shop', 'success'), Btn::cb(bt('wallet.top_up'), 'wt'))
             ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_sub ? Btn::cb(bt('reseller.subs'), 'rss') : null)
-            ->row(ResellerInvoice::query()->where('reseller_id', $reseller->id)->whereNull('paid_at')->exists() ? Btn::cb(bt('reseller.invoices'), 'rsi') : null, $bots > 0 && $reseller->admin_id !== null ? Btn::url(bt('admin.panel_login'), self::loginUrl($reseller->admin_id)) : null)
+            ->row(ResellerInvoice::query()->where('reseller_id', $reseller->id)->whereNull('paid_at')->exists() ? Btn::cb(bt('reseller.invoices'), 'rsi') : null, $bots > 0 && $reseller->admin_id !== null ? Btn::cb(bt('reseller.panel'), 'rsl') : null)
             ->row(setting('reseller.api', true) ? Btn::cb(bt('reseller.api'), 'rsk') : null)->back());
     }
 
     /** کلید API نماینده؛ خریدهایش با قیمت نمایندگی از همین کیف پول کم می‌شود. */
+    /** نام کاربری نماینده و یک رمز جدید؛ فقط همین بار نشان داده می‌شود و رمز قبلی باطل است. */
+    public function panelLogin(Ctx $ctx): void
+    {
+        $login = $this->resellers->panelPassword($this->own($ctx));
+        $ctx->show(Screen::make(bt('reseller.panel_text', [
+            'url' => route('panel.login'), 'login' => $login['login'], 'password' => $login['password'],
+        ]))->row(Btn::url(bt('reseller.panel_open'), route('panel.login')))->back('rs'));
+    }
+
     public function apiKey(Ctx $ctx): void
     {
         $key = $this->keyOf($ctx);

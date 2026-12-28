@@ -51,6 +51,9 @@ final class AuthController
         if ($admin === null || ! ($admin->role->is_active ?? false)) {
             return redirect()->route('panel.login')->with('login_message', 'این حساب مدیریت فعال نیست.');
         }
+        if (($admin->role->slug ?? null) === 'reseller') {
+            return redirect()->route('panel.login')->with('login_message', 'نمایندگان فقط با نام کاربری و رمز خود وارد پنل می‌شوند. رمز را از داخل ربات، بخش «ورود به پنل» بگیرید.');
+        }
 
         return $this->enter($request, $admin, false, 'telegram');
     }
