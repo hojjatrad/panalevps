@@ -53,7 +53,8 @@ final class ResellerPanelLoginTest extends TestCase
         [$reseller] = $this->reseller();
         $admin = Admin::query()->findOrFail($reseller->admin_id);
 
-        $this->get(ResellerHandler::loginUrl($admin->id))->assertRedirect(route('panel.login'));
+        $path = (string) str_replace('https://shop.test', '', ResellerHandler::loginUrl($admin->id));
+        $this->get($path)->assertRedirect('/panel/login');
         $this->assertGuest('admin');
     }
 }
