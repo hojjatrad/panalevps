@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Enums\OrderStatus;
 use App\Enums\TxType;
 use App\Exceptions\ShopException;
+use App\Models\Bot;
+use App\Models\Reseller;
 use App\Models\User;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\PricingService;
@@ -17,7 +19,7 @@ use Tests\TestCase;
 /** محصول نماینده: با قیمت خودش فروخته می‌شود و از کیف پول نماینده به قیمت پایه‌ای که مدیر تعیین می‌کند کم می‌شود. */
 final class ResellerProductTest extends TestCase
 {
-    /** @return array{0: User, 1: \App\Models\Bot, 2: \App\Models\Bot, 3: \App\Models\Reseller} */
+    /** @return array{0: User, 1: Bot, 2: Bot, 3: Reseller} */
     private function resellerShop(): array
     {
         $main = $this->bot();

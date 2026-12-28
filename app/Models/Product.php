@@ -19,8 +19,8 @@ class Product extends BaseModel
     use Auditable, BelongsToBot, HasActiveState, SoftDeletes;
 
     /** مقدار پیش‌فرض ستون‌ها؛ تا مدل تازه‌ساخته هم مثل ردیف دیتابیس رفتار کند. */
-    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Reseller, $this> */
-    public function ownerReseller(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    /** @return BelongsTo<Reseller, $this> */
+    public function ownerReseller(): BelongsTo
     {
         return $this->belongsTo(Reseller::class, 'owner_reseller_id');
     }

@@ -152,7 +152,7 @@ final class ResellerResource extends Resource
     private static function permissionOptions(): array
     {
         $options = [];
-        foreach (ResellerService::PERMISSIONS as $key) {
+        foreach (ResellerService::grantable() as $key) {
             [$section, $action] = explode('.', $key, 2);
             $label = Permissions::ALL[$section]['label'] ?? $section;
             $options[$key] = $action === '*' ? $label.' (همه کارها)' : $label.' · '.(Permissions::ALL[$section]['actions'][$action] ?? $action);
@@ -165,7 +165,7 @@ final class ResellerResource extends Resource
     {
         return [
             Action::make('access', 'دسترسی‌های نماینده', 'key', function (Reseller $r, array $in): string {
-                $known = array_flip(ResellerService::PERMISSIONS);
+                $known = array_flip(ResellerService::grantable());
                 $picked = array_values(array_unique(array_filter((array) ($in['permissions'] ?? []), fn ($p): bool => isset($known[$p]))));
                 Admin::query()->findOrFail($r->admin_id)->update(['custom_permissions' => $picked]);
 
