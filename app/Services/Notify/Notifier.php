@@ -142,7 +142,6 @@ final class Notifier
         }
     }
 
-    /** گروه ادمین مجموعه اصلی برای ربات نماینده استفاده نمی‌شود؛ نماینده گروه خودش را تنظیم می‌کند. */
     /**
      * فایل را در تاپیک موضوع گروه مدیریت می‌فرستد. اگر گروه تنظیم نشده باشد false برمی‌گرداند.
      */
@@ -166,6 +165,7 @@ final class Notifier
         });
     }
 
+    /** گروه ادمین مجموعه اصلی برای ربات نماینده استفاده نمی‌شود؛ نماینده گروه خودش را تنظیم می‌کند. */
     private function adminChat(Bot $bot): string
     {
         $chat = $bot->isReseller() ? ($this->settings->stored($bot->id)['notify.chat'] ?? '') : setting('notify.chat', '', $bot->id);

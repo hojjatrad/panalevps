@@ -146,7 +146,7 @@ final class ResellerSecurityTest extends TestCase
         $order = app(OrderService::class)->create($customer, OrderType::Location, $quote, ['server_id' => $second->id], $service->product, $service);
         app(OrderService::class)->pay($order->load('user.bot'));
         $this->assertSame($second->id, $service->refresh()->server_id);
-        $this->assertSame($before - 8000, $this->owner->refresh()->balance);
+        $this->assertSame($before - 10000, $this->owner->refresh()->balance, 'کیف پول نماینده با قیمت پایه لوکیشن کم می‌شود');
     }
 
     public function test_fake_exchange_rate_does_not_lower_the_wholesale_price(): void
