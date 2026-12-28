@@ -175,6 +175,9 @@ final class UserResource extends Resource
 
                 return 'کاربر نماینده شد.';
             })->fields(Field::relation('tier_id', 'سطح', ResellerTier::class))->permission('resellers.edit')->visible(fn (User $u): bool => ! Reseller::query()->where('user_id', $u->id)->exists()),
+            Action::make('to_reseller', 'انتقال به نماینده', 'arrows-left-right', function (User $u, array $in): string {
+                return app(ResellerService::class)->assignUser($u, Reseller::query()->findOrFail((int) $in['reseller_id']));
+            })->fields(Field::relation('reseller_id', 'نماینده', Reseller::class, 'title')->required()->help('کاربر و سرویس‌هایش به ربات این نماینده می‌روند.'))->permission('resellers.edit')->bulk(),
             Action::make('reset_test', 'اجازه تست دوباره', 'flask', function (User $u): string {
                 $u->update(['test_used_at' => null]);
 

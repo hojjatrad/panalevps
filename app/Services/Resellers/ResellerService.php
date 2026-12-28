@@ -15,6 +15,7 @@ use App\Models\Reseller;
 use App\Models\ResellerRequest;
 use App\Models\ResellerTier;
 use App\Models\Role;
+use App\Models\Service;
 use App\Models\User;
 use App\Services\Bots\BotManager;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +93,28 @@ final class ResellerService
         $this->syncAccess($reseller);
 
         return $bot;
+    }
+
+    /**
+     * کاربر و سرویس‌هایش را به ربات نماینده منتقل می‌کند. از این به بعد تمدید، فروش و پشتیبانی آن‌ها
+     * از ربات نماینده انجام می‌شود و پنل نماینده هم همین کاربران را می‌بیند.
+     */
+    public function assignUser(User $user, Reseller $reseller): string
+    {
+        $bot = Bot::query()->where('reseller_id', $reseller->id)->where('type', 'reseller')->where('is_active', true)->orderBy('id')->first()
+            ?? throw new ShopException('این نماینده هنوز ربات فعال ندارد. اول ربات اختصاصی او را ثبت کنید.');
+        if ((int) $user->bot_id === (int) $bot->id) {
+            return 'این کاربر از قبل در ربات همین نماینده است.';
+        }
+        if ($user->telegram_id !== null && User::query()->withTrashed()->where('bot_id', $bot->id)->where('telegram_id', $user->telegram_id)->exists()) {
+            throw new ShopException('این حساب تلگرام از قبل در ربات نماینده ثبت شده است و انتقال انجام نشد.');
+        }
+        DB::transaction(function () use ($user, $bot, $reseller): void {
+            Service::query()->where('user_id', $user->id)->update(['bot_id' => $bot->id, 'reseller_id' => $reseller->id]);
+            $user->forceFill(['bot_id' => $bot->id])->save();
+        });
+
+        return 'کاربر به ربات «'.$bot->name.'» منتقل شد.';
     }
 
     /** پنل نماینده فقط ربات‌های خودش را می‌بیند. فهرست خالی یعنی «همه»، پس بدون ربات مقدار صفر گذاشته می‌شود. */
