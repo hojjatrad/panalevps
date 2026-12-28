@@ -583,5 +583,7 @@ final class ServiceManager
         $service->online_at = $user->onlineAt?->toMutable() ?? $service->online_at;
         $service->synced_at = now();
         Cache::forget("sub:{$service->id}");
+        // اگر رمز پنل (SHADORA) عوض شده باشد، حساب نرم‌افزار هم همان را داشته باشد
+        $this->credentials->mirror($service);
     }
 }

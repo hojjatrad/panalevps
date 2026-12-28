@@ -7,6 +7,7 @@ namespace App\Services\Vpn;
 use App\Models\AppAccount;
 use App\Models\Service;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /** نام کاربری و رمز نرم‌افزار اختصاصی. رمز ورود با هش یک‌طرفه و نسخه قابل نمایش جداگانه رمزنگاری می‌شود. */
@@ -19,8 +20,39 @@ final class CredentialService
         }
         $perUser = setting('credentials.mode', 'service', $service->bot_id) === 'user';
         $account = AppAccount::query()->where('user_id', $service->user_id)->when($perUser, fn ($q) => $q->whereNull('service_id'), fn ($q) => $q->where('service_id', $service->id))->first();
+        if ($account !== null) {
+            $this->mirror($service);
 
-        return $account ?? $this->create($service->user, $perUser ? null : $service);
+            return $account;
+        }
+        if ($perUser) {
+            return $this->create($service->user, null);
+        }
+        // سرور SHADORA: نام کاربری و رمز همان کاربری است که روی پنل ساخته شده
+        $login = $this->panelLogin($service);
+
+        return $this->create($service->user, $service, $login !== null && $this->free($login['username'], null) ? $login : null);
+    }
+
+    /**
+     * اگر سرویس روی SHADORA باشد، نام کاربری و رمز حساب نرم‌افزار را با پنل یکی می‌کند.
+     * فقط وقتی حساب موجود است و تغییری لازم است، چیزی نوشته می‌شود.
+     */
+    public function mirror(Service $service): void
+    {
+        $account = AppAccount::query()->where('service_id', $service->id)->first();
+        $login = $this->panelLogin($service);
+        if ($account === null || $login === null || ! $this->free($login['username'], $account->id)) {
+            return;
+        }
+        if ($account->username === $login['username'] && ($account->password_encrypted !== null ? $account->password_encrypted === $login['password'] : Hash::check($login['password'], $account->password))) {
+            return;
+        }
+        $changed = $account->password_encrypted !== $login['password'];
+        $account->update(['username' => $login['username'], 'password' => $login['password'], 'password_encrypted' => $this->storable($account->bot_id, $login['password']), 'failed_attempts' => 0, 'locked_until' => null]);
+        if ($changed) {
+            $this->logoutAll($account);
+        }
     }
 
     public function accountFor(Service $service): ?AppAccount
@@ -64,12 +96,33 @@ final class CredentialService
         $account->devices()->whereNull('revoked_at')->update(['revoked_at' => now(), 'access_hash' => null, 'refresh_hash' => null, 'previous_refresh_hash' => null]);
     }
 
-    private function create(User $user, ?Service $service): AppAccount
+    /** @return array{username:string,password:string}|null */
+    private function panelLogin(Service $service): ?array
     {
-        $password = $this->password();
+        if ($service->server?->driver !== 'shadora') {
+            return null;
+        }
+        $name = (string) $service->panel_username;
+        $password = (string) (($service->secrets ?? [])['password'] ?? '');
+        if ($name === '' || strlen($name) > 40 || $password === '') {
+            return null;
+        }
+
+        return ['username' => $name, 'password' => $password];
+    }
+
+    private function free(string $username, ?int $exceptId): bool
+    {
+        return ! AppAccount::query()->withTrashed()->where('username', $username)->when($exceptId !== null, fn ($q) => $q->where('id', '!=', $exceptId))->exists();
+    }
+
+    /** @param array{username:string,password:string}|null $login */
+    private function create(User $user, ?Service $service, ?array $login = null): AppAccount
+    {
+        $password = $login['password'] ?? $this->password();
 
         return AppAccount::query()->create([
-            'bot_id' => $user->bot_id, 'user_id' => $user->id, 'service_id' => $service?->id, 'username' => $this->username($user->bot_id), 'password' => $password, 'password_encrypted' => $this->storable($user->bot_id, $password),
+            'bot_id' => $user->bot_id, 'user_id' => $user->id, 'service_id' => $service?->id, 'username' => $login['username'] ?? $this->username($user->bot_id), 'password' => $password, 'password_encrypted' => $this->storable($user->bot_id, $password),
             'max_devices' => max(1, $service?->device_limit ?: (int) setting('credentials.max_devices', 2, $user->bot_id)),
         ]);
     }
