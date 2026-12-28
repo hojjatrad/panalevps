@@ -12,7 +12,7 @@ use Tests\TestCase;
 /** نماینده فقط با نام کاربری و رمز خودش وارد پنل می‌شود؛ لینک یک‌بارمصرف تلگرام برای او باز نمی‌شود. */
 final class ResellerPanelLoginTest extends TestCase
 {
-    protected function reseller(): array
+    protected function resellerWithLogin(): array
     {
         $bot = $this->bot();
         $user = $this->user($bot);
@@ -24,7 +24,7 @@ final class ResellerPanelLoginTest extends TestCase
 
     public function test_reseller_logs_in_with_his_own_login_and_password(): void
     {
-        [, $login] = $this->reseller();
+        [, $login] = $this->resellerWithLogin();
 
         $this->post(route('panel.login'), ['email' => $login['login'], 'password' => $login['password']])
             ->assertSessionHasNoErrors();
@@ -32,7 +32,7 @@ final class ResellerPanelLoginTest extends TestCase
 
     public function test_wrong_password_is_refused(): void
     {
-        [, $login] = $this->reseller();
+        [, $login] = $this->resellerWithLogin();
 
         $this->post(route('panel.login'), ['email' => $login['login'], 'password' => 'wrong-password'])
             ->assertSessionHasErrors('email');
@@ -40,7 +40,7 @@ final class ResellerPanelLoginTest extends TestCase
 
     public function test_new_password_replaces_the_old_one(): void
     {
-        [$reseller, $old] = $this->reseller();
+        [$reseller, $old] = $this->resellerWithLogin();
         $new = app(ResellerService::class)->panelPassword($reseller);
 
         $this->post(route('panel.login'), ['email' => $old['login'], 'password' => $old['password']])->assertSessionHasErrors('email');
@@ -50,7 +50,7 @@ final class ResellerPanelLoginTest extends TestCase
 
     public function test_telegram_one_time_link_is_refused_for_resellers(): void
     {
-        [$reseller] = $this->reseller();
+        [$reseller] = $this->resellerWithLogin();
         $admin = Admin::query()->findOrFail($reseller->admin_id);
 
         $path = (string) str_replace('https://shop.test', '', ResellerHandler::loginUrl($admin->id));
