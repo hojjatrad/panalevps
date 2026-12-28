@@ -12,7 +12,7 @@ use Tests\TestCase;
 /** نماینده فقط با نام کاربری و رمز خودش وارد پنل می‌شود؛ لینک یک‌بارمصرف تلگرام برای او باز نمی‌شود. */
 final class ResellerPanelLoginTest extends TestCase
 {
-    private function reseller(): array
+    protected function reseller(): array
     {
         $bot = $this->bot();
         $user = $this->user($bot);
