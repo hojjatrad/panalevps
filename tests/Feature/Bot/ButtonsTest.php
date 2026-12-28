@@ -200,4 +200,11 @@ final class ButtonsTest extends BotTestCase
         $this->assertStringNotContainsString('تخفیف ویژه', $sara->history(), 'آزمایش فقط برای خود مدیر فرستاده می‌شود');
         $this->assertNotSame('done', $broadcast->refresh()->status);
     }
+
+    public function test_reseller_gets_a_fresh_panel_login_from_the_bot(): void
+    {
+        $ali = $this->chatter('علی')->start();
+        app(ResellerService::class)->create($ali->user());
+        $ali->press('rsl')->see('ورود به پنل نماینده', 'رمز:');
+    }
 }

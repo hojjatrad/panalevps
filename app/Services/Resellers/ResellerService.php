@@ -124,6 +124,20 @@ final class ResellerService
         Admin::query()->whereKey($reseller->admin_id)->update(['bot_ids' => json_encode($ids ?: [0]), 'is_active' => $reseller->is_active]);
     }
 
+    /**
+     * نام کاربری و رمز جدید ورود به پنل نماینده. رمز قبلی باطل می‌شود و رمز فقط همین بار برگردانده می‌شود.
+     *
+     * @return array{login:string,password:string}
+     */
+    public function panelPassword(Reseller $reseller): array
+    {
+        $admin = Admin::query()->findOrFail($reseller->admin_id);
+        $password = Str::random(12);
+        $admin->update(['password' => $password]);
+
+        return ['login' => (string) $admin->email, 'password' => $password];
+    }
+
     /** فروش عمده ۳۰ روز اخیر؛ معیار ارتقای سطح. */
     public function monthlySales(Reseller $reseller): int
     {
