@@ -73,7 +73,8 @@ final class BotEvents
     {
         $user = $order->user->loadMissing('bot');
         if ($order->type === OrderType::New && $order->input('reserve_after') !== null) {
-            $this->notify->user($user, fn (): Screen => Screen::make(bt('reservation.booked', ['name' => Product::query()->withTrashed()->find($order->product_id)?->name ?? ''])));
+            $product = Product::query()->withTrashed()->find($order->product_id);
+            $this->notify->user($user, fn (): Screen => Screen::make(bt('reservation.booked', ['name' => $product !== null ? $product->name : ''])));
         } elseif ($order->type === OrderType::New) {
             $this->delivery->deliver($user, $services);
         } elseif ($order->type === OrderType::GiftCard) {

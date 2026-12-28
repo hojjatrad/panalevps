@@ -443,7 +443,8 @@ final class ServiceHandler
             ->with(['product', 'afterService'])->orderBy('id')->get();
         $screen = Screen::make(($notice !== null ? $notice."\n\n" : '').bt($rows->isEmpty() ? 'reservation.none' : 'reservation.list'));
         foreach ($rows as $r) {
-            $screen->row(Btn::cb(bt('reservation.cancel_button', ['name' => $r->product?->name ?? '']), 'swx:'.$r->id));
+            $name = $r->product !== null ? $r->product->name : '';
+            $screen->row(Btn::cb(bt('reservation.cancel_button', ['name' => $name]), 'swx:'.$r->id));
         }
         $ctx->show($screen->back('s'));
     }

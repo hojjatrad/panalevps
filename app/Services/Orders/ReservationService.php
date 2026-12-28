@@ -95,7 +95,7 @@ final class ReservationService
             if ($locked->status !== Reservation::WAITING) {
                 throw new ShopException('این رزرو دیگر قابل لغو نیست.');
             }
-            app(OrderService::class)->refund($locked->order, 'لغو رزرو');
+            app(OrderService::class)->refund($locked->order ?? throw new ShopException('سفارش این رزرو وجود ندارد.'), 'لغو رزرو');
             $locked->update(['status' => Reservation::CANCELLED]);
         });
         $reservation->refresh();
@@ -113,7 +113,7 @@ final class ReservationService
 
     private function activate(Reservation $r): bool
     {
-        $order = $r->order;
+        $order = $r->order ?? throw new ShopException('سفارش این رزرو وجود ندارد.');
         try {
             $services = app(ServiceManager::class)->provision($order);
         } catch (Throwable $e) {
@@ -122,15 +122,22 @@ final class ReservationService
             return false;
         }
 
-        $first = $services[0] ?? null;
-        $r->update(['status' => Reservation::ACTIVE, 'service_id' => $first?->id, 'activated_at' => now(), 'last_error' => null]);
-        $order->update(['service_id' => $first?->id]);
+        $first = $services[0] ?? throw new ShopException('سرویسی برای این رزرو ساخته نشد.');
+        $r->update(['status' => Reservation::ACTIVE, 'service_id' => $first->id, 'activated_at' => now(), 'last_error' => null]);
+        $order->update(['service_id' => $first->id]);
 
-        $user = $r->user->loadMissing('bot');
-        app(Notifier::class)->user($user, fn (): Screen => Screen::make(bt('reservation.activated', ['name' => $first?->name ?? ''])));
+        $user = $this->owner($r);
+        app(Notifier::class)->user($user, fn (): Screen => Screen::make(bt('reservation.activated', ['name' => $first->name])));
         app(ServiceDelivery::class)->deliver($user, $services);
 
         return true;
+    }
+
+    private function owner(Reservation $r): User
+    {
+        $user = $r->user ?? throw new ShopException('کاربر این رزرو وجود ندارد.');
+
+        return $user->loadMissing('bot');
     }
 
     private function failed(Reservation $r, Throwable $e): void
@@ -140,8 +147,8 @@ final class ReservationService
         if ($r->reminders >= self::MAX_REMINDERS || $recently) {
             return;
         }
-        $name = $r->product?->name ?? '';
-        app(Notifier::class)->user($r->user->loadMissing('bot'), fn (): Screen => Screen::make(bt('reservation.waiting', ['name' => $name])));
+        $name = $r->product !== null ? $r->product->name : '';
+        app(Notifier::class)->user($this->owner($r), fn (): Screen => Screen::make(bt('reservation.waiting', ['name' => $name])));
         $r->update(['reminders' => $r->reminders + 1, 'last_reminded_at' => now()]);
     }
 }
