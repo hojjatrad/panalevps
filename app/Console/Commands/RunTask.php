@@ -9,6 +9,7 @@ use App\Models\Server;
 use App\Services\Notify\Notifier;
 use App\Services\Notify\ReminderService;
 use App\Services\Orders\PaymentService;
+use App\Services\Orders\ReservationService;
 use App\Services\RateService;
 use App\Services\Resellers\ResellerService;
 use App\Services\System\BackupService;
@@ -25,7 +26,7 @@ use Throwable;
 /** اجرای یک کار دوره‌ای. زمان‌بندی در routes/console.php است و هر کار دستی هم قابل اجراست. */
 final class RunTask extends Command
 {
-    protected $signature = 'panel:run {task : pulse، payments، recover، broadcasts، servers، usage، reminders، renew، rates، tiers، backup یا cleanup}';
+    protected $signature = 'panel:run {task : pulse، payments، recover، broadcasts، servers، usage، reminders، renew، reservations، rates، tiers، backup یا cleanup}';
 
     protected $description = 'اجرای یک کار دوره‌ای پنل';
 
@@ -36,7 +37,7 @@ final class RunTask extends Command
             $count = match ($task) {
                 'pulse' => $this->pulse(), 'payments' => app(PaymentService::class)->sweep(), 'recover' => app(MaintenanceService::class)->recoverOrders(), 'broadcasts' => app(MaintenanceService::class)->broadcasts(),
                 'servers' => app(ServerMonitor::class)->checkAll(), 'usage' => $this->usage(), 'reminders' => app(ReminderService::class)->services() + app(ReminderService::class)->abandoned(), 'renew' => app(RenewalService::class)->run(),
-                'rates' => count(app(RateService::class)->refresh()), 'tiers' => app(ResellerService::class)->upgradeTiers(), 'backup' => app(BackupService::class)->scheduled() !== null ? 1 : 0, 'cleanup' => app(MaintenanceService::class)->cleanup() + $this->licenses(),
+                'reservations' => app(ReservationService::class)->run(), 'rates' => count(app(RateService::class)->refresh()), 'tiers' => app(ResellerService::class)->upgradeTiers(), 'backup' => app(BackupService::class)->scheduled() !== null ? 1 : 0, 'cleanup' => app(MaintenanceService::class)->cleanup() + $this->licenses(),
                 default => null,
             };
         } catch (Throwable $e) {
