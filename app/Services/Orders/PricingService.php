@@ -174,14 +174,10 @@ final class PricingService
         if ($product->owner_reseller_id !== null && $product->owner_reseller_id === $bot->reseller_id) {
             return (int) $product->cost;
         }
-        $reseller = Reseller::query()->with('tier')->find($bot->reseller_id);
-        $base = $this->basePrice($product, $input, null, $reseller?->tier_id);
-        if ($base['tier']) {
-            return $base['price'];
-        }
-        $price = $product->type !== 'custom' && $product->onSale() ? (int) $product->sale_price : $base['price'];
+        // کیف پول نماینده با قیمت پایه محصول کم می‌شود؛ تخفیف سطح فقط روی قیمت فروش خود نماینده اثر دارد
+        $reseller = Reseller::query()->find($bot->reseller_id);
 
-        return (int) ceil($price * (100 - (float) $reseller?->tier?->discount_percent) / 100);
+        return $this->basePrice($product, $input, null, $reseller?->tier_id)['price'];
     }
 
     private function wholesaleOf(Bot $bot, int $amount): int
@@ -190,7 +186,7 @@ final class PricingService
             return 0;
         }
 
-        return (int) ceil($amount * (100 - (float) Reseller::query()->with('tier')->find($bot->reseller_id)?->tier?->discount_percent) / 100);
+        return $amount;
     }
 
     /**

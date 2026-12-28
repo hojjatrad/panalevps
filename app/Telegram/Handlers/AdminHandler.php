@@ -26,6 +26,7 @@ use App\Services\Marketing\BroadcastService;
 use App\Services\Orders\PaymentService;
 use App\Services\Reports\ReportService;
 use App\Services\Resellers\ResellerService;
+use App\Services\System\BackupService;
 use App\Services\Support\TicketService;
 use App\Telegram\Ctx;
 use App\Telegram\Support\Btn;
@@ -81,7 +82,53 @@ final class AdminHandler
         $ctx->show(Screen::make(bt('admin.report', [
             'period' => $periods[$period], 'sales' => Fa::money($s['sales']), 'orders' => Fa::digits($s['orders']), 'profit' => Fa::money($s['profit']), 'deposits' => Fa::money($s['deposits']), 'refunds' => Fa::money($s['refunds']), 'users' => Fa::digits($s['users']), 'buyers' => Fa::digits($s['buyers']),
         ]).($top !== '' ? "\n\n<b>".bt('admin.top_products')."</b>\n".$top : '').($gateways !== '' ? "\n\n<b>".bt('admin.by_gateway')."</b>\n".$gateways : ''))
-            ->row(...array_map(fn (string $key, string $label): array => Btn::cb(($key === $period ? '✅ ' : '').$label, 'a.rp:'.$key), array_keys($periods), $periods))->back('a'));
+            ->row(...array_map(fn (string $key, string $label): array => Btn::cb(($key === $period ? '✅ ' : '').$label, 'a.rp:'.$key), array_keys($periods), $periods))
+            ->row(Btn::cb(bt('admin.reseller_report_button'), 'a.rr:'.$period))->back('a'));
+    }
+
+    /** @return array<string,string> */
+    private function periods(): array
+    {
+        return ['today' => 'امروز', 'yesterday' => 'دیروز', 'week' => '۷ روز', 'month' => '۳۰ روز'];
+    }
+
+    public function resellerReport(Ctx $ctx): void
+    {
+        $this->can($ctx, 'reports.view');
+        $periods = $this->periods();
+        $period = isset($periods[$ctx->args[0] ?? '']) ? (string) $ctx->args[0] : 'month';
+        [$from, $to] = ReportService::range($period);
+        $rows = $this->reports->resellers($from, $to);
+        $lines = $rows->map(fn (array $r): string => '• '.e((string) $r['name']).': فروش '.Fa::money($r['sales']).' • سود '.Fa::money($r['profit']).' • واریزی '.Fa::money($r['deposits']).' • بدهی '.Fa::money($r['debt']))->implode("\n");
+        $ctx->show(Screen::make(bt('admin.reseller_report', ['period' => $periods[$period]]).($lines !== '' ? "\n\n".$lines : "\n\n".bt('admin.reseller_none')))
+            ->grid($rows->map(fn (array $r): array => Btn::cb((string) $r['name'], 'a.rrv:'.$r['id'].':'.$period)), 1)
+            ->row(...array_map(fn (string $key, string $label): array => Btn::cb(($key === $period ? '✅ ' : '').$label, 'a.rr:'.$key), array_keys($periods), $periods))
+            ->back('a.rp:'.$period));
+    }
+
+    public function resellerView(Ctx $ctx): void
+    {
+        $this->can($ctx, 'reports.view');
+        $periods = $this->periods();
+        $period = isset($periods[$ctx->args[1] ?? '']) ? (string) $ctx->args[1] : 'month';
+        $reseller = $this->reports->reseller((int) ($ctx->args[0] ?? 0)) ?? throw new ShopException(bt('admin.reseller_gone'));
+        [$from, $to] = ReportService::range($period);
+        $r = $this->reports->resellerRow($reseller, $from, $to);
+        $text = bt('admin.reseller_view', [
+            'name' => e((string) $r['name']), 'period' => $periods[$period], 'sales' => Fa::money($r['sales']), 'orders' => Fa::digits($r['orders']),
+            'profit' => Fa::money($r['profit']), 'deposits' => Fa::money($r['deposits']), 'purchases' => Fa::money($r['purchases']),
+            'balance' => Fa::money($r['balance']), 'debt' => Fa::money($r['debt']), 'services' => Fa::digits($r['services']), 'products' => Fa::digits($r['products']),
+        ]);
+        $ctx->show(Screen::make($text)->row(Btn::cb(bt('admin.reseller_backup_button'), 'a.rrb:'.$reseller->id.':'.$period))->back('a.rr:'.$period));
+    }
+
+    public function resellerBackup(Ctx $ctx): void
+    {
+        $this->can($ctx, 'system.view');
+        $period = isset($this->periods()[$ctx->args[1] ?? '']) ? (string) $ctx->args[1] : 'month';
+        $reseller = $this->reports->reseller((int) ($ctx->args[0] ?? 0)) ?? throw new ShopException(bt('admin.reseller_gone'));
+        $sent = app(BackupService::class)->sendReseller($reseller);
+        $ctx->show(Screen::make(bt($sent ? 'admin.reseller_backup_sent' : 'admin.reseller_backup_failed'))->back('a.rrv:'.$reseller->id.':'.$period));
     }
 
     // ---------- رسیدها

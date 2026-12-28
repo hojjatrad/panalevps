@@ -259,7 +259,7 @@ final class RestApiTest extends ApiTestCase
         $this->assertSame([150000, 'paid', 'منتظر شارژ کیف پول نماینده است.'], [$order['total'], $order['status'], $order['note']]);
         app(WalletService::class)->apply($owner, TxType::Deposit, 50000, 'شارژ');
         $this->with($key)->getJson(self::API.'shop/orders/r1')->assertOk()->assertJsonPath('order.status', 'completed');
-        $this->assertSame(40000, $owner->refresh()->balance);
+        $this->assertSame(20000, $owner->refresh()->balance);
 
         // کلید ربات نماینده، حتی با اجازه بیشتر، از خود نماینده فراتر نمی‌رود و ربات دیگر را نمی‌بیند
         $this->with($key)->getJson(self::API.'servers')->assertStatus(403);

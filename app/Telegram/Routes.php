@@ -43,7 +43,7 @@ final class Routes
             ->callbacks(ResellerHandler::class, ['rs' => 'open', 'rsa' => 'askApply', 'rsb' => 'bots', 'rsn' => 'askToken', 'rst' => 'toggleBot', 'rss' => 'subs', 'rsi' => 'invoices', 'rsk' => 'apiKey', 'rskn' => 'newApiKey', 'rsl' => 'panelLogin'])
             ->states(ResellerHandler::class, ['reseller_request' => 'applyTyped', 'reseller_token' => 'tokenTyped'])
             ->callbacks(AdminHandler::class, [
-                'a' => 'home', 'a.mt' => 'maintenance', 'a.rp' => 'report', 'a.p' => 'receipts', 'a.pv' => 'receipt', 'a.pa' => 'approve', 'a.pr' => 'askReject', 'a.prc' => 'cancelReject', 'a.prx' => 'reject', 'a.u' => 'askUser', 'a.uv' => 'user', 'a.ov' => 'order', 'a.sv' => 'server',
+                'a' => 'home', 'a.mt' => 'maintenance', 'a.rp' => 'report', 'a.rr' => 'resellerReport', 'a.rrv' => 'resellerView', 'a.rrb' => 'resellerBackup', 'a.p' => 'receipts', 'a.pv' => 'receipt', 'a.pa' => 'approve', 'a.pr' => 'askReject', 'a.prc' => 'cancelReject', 'a.prx' => 'reject', 'a.u' => 'askUser', 'a.uv' => 'user', 'a.ov' => 'order', 'a.sv' => 'server',
                 'a.t' => 'tickets', 'a.tv' => 'ticket', 'a.tr' => 'askTicketReply', 'a.tc' => 'closeTicket', 'a.tq' => 'canned', 'a.qa' => 'approveRequest', 'a.qr' => 'rejectRequest', 'a.bc' => 'askBroadcast', 'a.bs' => 'broadcastSegment', 'a.bt' => 'broadcastTest', 'a.bg' => 'broadcastSend',
             ])
             ->states(AdminHandler::class, ['admin_reject' => 'rejectTyped', 'admin_user' => 'userTyped', 'admin_ticket' => 'ticketReplyTyped', 'admin_broadcast' => 'broadcastTyped'])

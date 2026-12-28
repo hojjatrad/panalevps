@@ -9,6 +9,7 @@ use App\Models\Admin;
 use App\Models\Bot;
 use App\Models\Reseller;
 use App\Models\User;
+use App\Telegram\Api\InputFile;
 use App\Telegram\Api\TelegramClient;
 use App\Telegram\Api\TelegramException;
 use App\Telegram\Support\BotText;
@@ -24,6 +25,7 @@ final class Notifier
     public const TOPICS = [
         'sales' => ['🛒 فروش', 'orders.view'], 'payments' => ['💳 پرداخت‌ها', 'payments.view'], 'receipts' => ['🧾 رسیدها', 'payments.approve'], 'tickets' => ['🎫 تیکت‌ها', 'tickets.view'],
         'resellers' => ['🤝 نمایندگان', 'resellers.view'], 'servers' => ['🖥 سرورها', 'servers.view'], 'system' => ['⚙️ سیستم', 'system.view'],
+        'backups' => ['📦 بکاپ‌ها', 'system.view'],
     ];
 
     /** @var array<int,int> کاربرانی که همین حالا نتیجه را روی صفحه می‌بینند */
@@ -141,6 +143,29 @@ final class Notifier
     }
 
     /** گروه ادمین مجموعه اصلی برای ربات نماینده استفاده نمی‌شود؛ نماینده گروه خودش را تنظیم می‌کند. */
+    /**
+     * فایل را در تاپیک موضوع گروه مدیریت می‌فرستد. اگر گروه تنظیم نشده باشد false برمی‌گرداند.
+     */
+    public function document(string $topic, InputFile $file, string $caption): bool
+    {
+        $bot = Bot::query()->where('type', 'main')->where('is_active', true)->orderBy('id')->first();
+        $chat = $bot === null ? '' : $this->adminChat($bot);
+        if ($bot === null || $chat === '') {
+            return false;
+        }
+
+        return (bool) $this->inBot($bot, $bot->locale, function () use ($bot, $topic, $file, $caption, $chat): bool {
+            $tg = TelegramClient::for($bot);
+            $params = ['chat_id' => $chat, 'document' => $file, 'caption' => $caption, 'parse_mode' => 'HTML'];
+            if (setting('notify.topics', false, $bot->id) && ($thread = $this->thread($bot, $tg, $chat, $topic)) !== null) {
+                $params['message_thread_id'] = $thread;
+            }
+            $tg->call('sendDocument', $params);
+
+            return true;
+        });
+    }
+
     private function adminChat(Bot $bot): string
     {
         $chat = $bot->isReseller() ? ($this->settings->stored($bot->id)['notify.chat'] ?? '') : setting('notify.chat', '', $bot->id);

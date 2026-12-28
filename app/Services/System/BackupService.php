@@ -9,6 +9,12 @@ use App\Core\Support\Jalali;
 use App\Exceptions\ShopException;
 use App\Models\Backup;
 use App\Models\Bot;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Reseller;
+use App\Models\Service;
+use App\Models\User;
+use App\Models\WalletTransaction;
 use App\Services\Notify\Notifier;
 use App\Telegram\Api\InputFile;
 use App\Telegram\Api\TelegramClient;
@@ -349,8 +355,118 @@ final class BackupService
             return null;
         }
         $this->sendToTelegram($backup);
+        $this->sendToGroup($backup);
+        $this->sendResellerBackups();
 
         return $backup;
+    }
+
+    /** بکاپ کل سیستم در تاپیک «بکاپ‌ها» گروه مدیریت؛ فقط بکاپ رمزدار. */
+    public function sendToGroup(Backup $backup): bool
+    {
+        if (! ($backup->meta['encrypted'] ?? false)) {
+            return false;
+        }
+
+        return $this->sendFile($backup->file, $this->path($backup), $backup->size, bt('admin.note_backup_group', ['name' => $backup->file, 'size' => Fa::bytes($backup->size)]));
+    }
+
+    /** بکاپ جدا برای هر نماینده فعال، در همان تاپیک. بدون رمز بکاپ هیچ‌کدام فرستاده نمی‌شود. */
+    public function sendResellerBackups(): int
+    {
+        if (trim((string) setting('backup.password', '')) === '') {
+            $this->notify->adminsOnce('reseller-backup-password', 86400, null, 'system', fn (): Screen => Screen::make(bt('admin.note_reseller_backup_password')));
+
+            return 0;
+        }
+        $sent = 0;
+        foreach (Reseller::query()->active()->get() as $reseller) {
+            $sent += $this->sendReseller($reseller) ? 1 : 0;
+        }
+
+        return $sent;
+    }
+
+    /** بکاپ داده‌های یک نماینده را می‌سازد، در تاپیک می‌فرستد و فایل موقت را پاک می‌کند. */
+    public function sendReseller(Reseller $reseller): bool
+    {
+        $password = (string) setting('backup.password', '');
+        if ($password === '') {
+            return false;
+        }
+        $export = $this->exportReseller($reseller, $password);
+        try {
+            return $this->sendFile($export['file'], $export['path'], $export['size'], bt('admin.note_reseller_backup', ['name' => $reseller->title, 'file' => $export['file'], 'size' => Fa::bytes($export['size'])]));
+        } finally {
+            File::delete($export['path']);
+        }
+    }
+
+    /**
+     * گزارش داده‌های یک نماینده (مشتریان، سرویس‌ها، سفارش‌ها، کیف پول، محصولات) در یک ZIP رمزدار.
+     *
+     * @return array{path:string,file:string,size:int}
+     */
+    public function exportReseller(Reseller $reseller, string $password): array
+    {
+        File::ensureDirectoryExists(self::directory(), 0750);
+        $work = storage_path('app/tmp/reseller-'.Str::lower(Str::random(10)));
+        File::ensureDirectoryExists($work, 0750);
+        $file = 'reseller-'.$reseller->id.'-'.Fa::en(Jalali::format(now(), 'Y-m-d-Hi')).'-'.Str::lower(Str::random(6)).'.zip';
+        $target = self::directory().'/'.$file;
+        try {
+            $botIds = Bot::query()->where('reseller_id', $reseller->id)->pluck('id')->all();
+            $tables = [
+                'reseller' => [['id' => $reseller->id, 'title' => $reseller->title, 'billing' => $reseller->billing, 'balance' => (int) (User::query()->find($reseller->user_id)?->balance ?? 0), 'debt' => $reseller->debt()]],
+                'bots' => Bot::query()->whereIn('id', $botIds)->get(['id', 'name', 'username'])->toArray(),
+                'customers' => User::query()->whereIn('bot_id', $botIds)->get(['id', 'bot_id', 'first_name', 'balance', 'created_at'])->toArray(),
+                'services' => Service::query()->where('reseller_id', $reseller->id)->get(['id', 'user_id', 'name', 'status', 'volume_bytes', 'used_bytes', 'days', 'expires_at', 'price_paid'])->toArray(),
+                'orders' => Order::query()->where('reseller_id', $reseller->id)->get(['id', 'code', 'type', 'status', 'total', 'cost', 'completed_at'])->toArray(),
+                'wallet' => WalletTransaction::query()->where('user_id', $reseller->user_id)->orderBy('id')->get(['id', 'type', 'amount', 'balance_after', 'created_at'])->toArray(),
+                'products' => Product::query()->where('owner_reseller_id', $reseller->id)->get(['id', 'name', 'type', 'price', 'cost'])->toArray(),
+            ];
+            foreach ($tables as $name => $rows) {
+                file_put_contents($work.'/'.$name.'.json', json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+            }
+            $manifest = ['format' => 'reseller-export', 'reseller' => $reseller->id, 'created_at' => now()->toIso8601String(), 'counts' => array_map('count', $tables)];
+            file_put_contents($work.'/manifest.json', json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+            $this->zip($target.'.tmp', $work, $password);
+            rename($target.'.tmp', $target);
+        } finally {
+            File::deleteDirectory($work);
+            File::delete($target.'.tmp');
+        }
+        @chmod($target, 0640);
+
+        return ['path' => $target, 'file' => $file, 'size' => (int) filesize($target)];
+    }
+
+    /** ارسال فایل رمزدار به تاپیک بکاپ‌ها؛ حجم بیشتر از حد تلگرام تکه‌تکه می‌شود. */
+    private function sendFile(string $name, string $path, int $size, string $caption): bool
+    {
+        $parts = max(1, (int) ceil($size / self::PART));
+        try {
+            $handle = fopen($path, 'rb');
+            for ($i = 1; $handle !== false && $i <= $parts; $i++) {
+                $piece = $parts === 1 ? InputFile::path($path) : InputFile::contents((string) fread($handle, self::PART), $name.'.'.str_pad((string) $i, 3, '0', STR_PAD_LEFT));
+                $suffix = $parts > 1 ? ' • بخش '.Fa::digits($i).' از '.Fa::digits($parts) : '';
+                if (! $this->notify->document('backups', $piece, $caption.$suffix)) {
+                    $this->notify->adminsOnce('backup-no-group', 21600, null, 'system', fn (): Screen => Screen::make(bt('admin.note_backup_no_group')));
+
+                    return false;
+                }
+            }
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+
+            return true;
+        } catch (TelegramException $e) {
+            report($e);
+            $this->notify->adminsOnce('backup-send', 21600, null, 'system', fn (): Screen => Screen::make(bt('admin.note_backup_failed', ['error' => $e->getMessage()])));
+
+            return false;
+        }
     }
 
     public function sendToTelegram(Backup $backup): bool

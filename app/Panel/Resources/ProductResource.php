@@ -17,7 +17,9 @@ use App\Panel\Column;
 use App\Panel\Field;
 use App\Panel\Filter;
 use App\Panel\Resource;
+use App\Services\Notify\Notifier;
 use App\Services\Vpn\InboundService;
+use App\Telegram\Support\Screen;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -180,6 +182,11 @@ final class ProductResource extends Resource
 
     public function saved(Model $record, array $input, bool $created): void
     {
+        if ($created && $record->getAttribute('owner_reseller_id') !== null) {
+            $owner = (string) (Reseller::query()->find($record->getAttribute('owner_reseller_id'))?->title ?? '');
+            $product = (string) $record->getAttribute('name');
+            app(Notifier::class)->admins(null, 'resellers', fn (): Screen => Screen::make(bt('admin.note_reseller_product', ['reseller' => $owner, 'product' => $product])));
+        }
         if (! array_key_exists('servers', $input)) {
             return;
         }

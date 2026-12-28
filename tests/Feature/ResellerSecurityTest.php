@@ -117,7 +117,7 @@ final class ResellerSecurityTest extends TestCase
         app(WalletService::class)->apply($this->owner, TxType::Deposit, 100000, 'شارژ');
         $this->manager->action($this->manager->open('users', $this->login, 'edit'), 'grant', $customer->id, ['product_id' => $product->id]);
         $this->assertSame(1, Service::query()->where('user_id', $customer->id)->count());
-        $this->assertSame(20000, $this->owner->refresh()->balance);
+        $this->assertSame(0, $this->owner->refresh()->balance);
     }
 
     public function test_addon_wholesale_ignores_the_resellers_own_price(): void
@@ -126,7 +126,7 @@ final class ResellerSecurityTest extends TestCase
         $this->settings(['services.gb_price' => 1], $this->own->id);
         $quote = app(PricingService::class)->addon($this->user($this->own)->load('bot'), 'volume', 100);
         $this->assertSame(100, $quote->total);
-        $this->assertSame(80000, $quote->cost, 'هزینه عمده باید از قیمت مجموعه اصلی حساب شود');
+        $this->assertSame(100000, $quote->cost, 'هزینه عمده باید از قیمت پایه مجموعه اصلی حساب شود');
         $this->settings(['services.gb_price' => 0]);
         $this->expectException(ShopException::class);
         app(PricingService::class)->addon($this->user($this->own)->load('bot'), 'volume', 100);
@@ -142,7 +142,7 @@ final class ResellerSecurityTest extends TestCase
         $before = $this->owner->refresh()->balance;
         $customer = $service->user->load('bot');
         $quote = app(PricingService::class)->location($customer, 'فنلاند');
-        $this->assertSame([500, 8000], [$quote->total, $quote->cost]);
+        $this->assertSame([500, 10000], [$quote->total, $quote->cost]);
         $order = app(OrderService::class)->create($customer, OrderType::Location, $quote, ['server_id' => $second->id], $service->product, $service);
         app(OrderService::class)->pay($order->load('user.bot'));
         $this->assertSame($second->id, $service->refresh()->server_id);
@@ -167,7 +167,7 @@ final class ResellerSecurityTest extends TestCase
         $prices = $this->manager->open('product-prices', $this->login, 'edit');
         $this->manager->save($prices, null, ['product_id' => $product->id, 'bot_id' => $this->own->id, 'price' => 150000, 'tier_id' => 1]);
         $quote = app(PricingService::class)->product($this->user($this->own)->load('bot'), $product);
-        $this->assertSame([150000, 80000], [$quote->total, $quote->cost]);
+        $this->assertSame([150000, 100000], [$quote->total, $quote->cost]);
         $this->expectException(ValidationException::class); // ربات اصلی اصلاً جزو گزینه‌های او نیست
         $this->manager->save($prices, null, ['product_id' => $product->id, 'bot_id' => $this->main->id, 'price' => 1]);
     }

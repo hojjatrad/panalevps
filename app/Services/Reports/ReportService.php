@@ -13,6 +13,7 @@ use App\Models\Admin;
 use App\Models\Bot;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Reseller;
 use App\Models\Server;
 use App\Models\Service;
@@ -157,6 +158,40 @@ final class ReportService
 
             return ['name' => $r->title, 'sales' => $own + (int) (clone $bot)->sum('cost'), 'profit' => (int) (clone $bot)->sum('total') - (int) (clone $bot)->sum('cost'), 'orders' => (clone $bot)->count(), 'debt' => $r->debt()];
         })->sortByDesc('sales')->take($limit)->values();
+    }
+
+    /** خلاصهٔ همه نمایندگان در بازه: فروش، سود، واریزی، خرید عمده، بدهی و موجودی. */
+    public function resellers(CarbonImmutable $from, CarbonImmutable $to, int $limit = 20): Collection
+    {
+        return Reseller::query()->with('user')->get()->map(fn (Reseller $r): array => $this->resellerRow($r, $from, $to))->sortByDesc('sales')->take($limit)->values();
+    }
+
+    public function reseller(int $id): ?Reseller
+    {
+        return Reseller::query()->with('user')->find($id);
+    }
+
+    /** @return array<string,int|string> */
+    public function resellerRow(Reseller $r, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $own = (int) Order::query()->where('user_id', $r->user_id)->where('status', OrderStatus::Completed)->whereBetween('completed_at', [$from, $to])->sum('total');
+        $sold = Order::query()->where('reseller_id', $r->id)->where('status', OrderStatus::Completed)->whereBetween('completed_at', [$from, $to]);
+        $cost = (int) (clone $sold)->sum('cost');
+        $wallet = WalletTransaction::query()->where('user_id', $r->user_id)->whereBetween('created_at', [$from, $to]);
+
+        return [
+            'id' => $r->id,
+            'name' => $r->title,
+            'sales' => $own + $cost,
+            'profit' => (int) (clone $sold)->sum('total') - $cost,
+            'orders' => (clone $sold)->count(),
+            'deposits' => (int) (clone $wallet)->where('type', TxType::Deposit)->sum('amount'),
+            'purchases' => abs((int) (clone $wallet)->where('type', TxType::Wholesale)->sum('amount')),
+            'balance' => (int) (User::query()->find($r->user_id)?->balance ?? 0),
+            'debt' => $r->debt(),
+            'services' => Service::query()->where('reseller_id', $r->id)->count(),
+            'products' => Product::query()->where('owner_reseller_id', $r->id)->count(),
+        ];
     }
 
     private function serverCost(CarbonImmutable $from, CarbonImmutable $to): int

@@ -120,6 +120,6 @@ final class PricingTest extends TestCase
         $product = $this->product();
         $product->prices()->create(['bot_id' => $bot->id, 'price' => 150000]); // قیمت خرده‌فروشی نماینده
         $quote = app(PricingService::class)->product($this->user($bot), $product);
-        $this->assertSame([150000, 70000], [$quote->total, $quote->cost]);
+        $this->assertSame([150000, 100000], [$quote->total, $quote->cost], 'کیف پول نماینده با قیمت پایه کم می‌شود، نه با تخفیف سطح');
     }
 }
