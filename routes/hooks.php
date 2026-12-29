@@ -21,7 +21,7 @@ Route::post('hooks/sms', BankSmsController::class)->middleware('throttle:60,1')-
 Route::get('files/{kind}/{id}', FileController::class)->where('kind', 'invoice|attachment')->whereNumber('id')->middleware(['signed', 'throttle:60,1'])->name('signed.file');
 
 Route::middleware(SecurityHeaders::class)->group(function (): void {
-    Route::get('app/{bot}', MiniAppController::class)->whereNumber('bot')->middleware('throttle:60,1')->name('mini');
+    Route::get('miniapp/{bot}', MiniAppController::class)->whereNumber('bot')->middleware('throttle:60,1')->name('mini');
     Route::get('sub/{token}', SubscriptionController::class)->where('token', '[A-Za-z0-9]{16,64}')->middleware('throttle:sub')->name('sub');
     Route::prefix('pay/{payment:uuid}')->whereUuid('payment')->middleware('throttle:60,1')->controller(PaymentController::class)->group(function (): void {
         Route::get('go', 'go')->name('payment.go');

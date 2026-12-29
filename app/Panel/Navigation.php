@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Panel;
 
 use App\Models\Admin;
+use App\Models\Reseller;
 use App\Models\ResellerRequest;
 use App\Services\Reports\ReportService;
 use Illuminate\Support\Facades\Cache;
@@ -14,12 +15,12 @@ final class Navigation
 {
     /** @var list<array{group:string, items:list<string|array{0:string,1:string,2:string,3:string,4:string,5?:bool}>}> رشته یعنی Resource؛ آرایه یعنی [مسیر، عنوان، آیکون، رنگ، مجوز، فقط مدیر کل مجموعه] */
     private const TREE = [
-        ['group' => '', 'items' => [['', 'داشبورد', 'house', 'blue', ''], ['reports', 'گزارش مالی', 'chart-line-up', 'emerald', 'reports.view']]],
+        ['group' => '', 'items' => [['', 'داشبورد', 'house', 'blue', ''], ['help', 'آموزش پنل', 'graduation-cap', 'indigo', ''], ['reports', 'گزارش مالی', 'chart-line-up', 'emerald', 'reports.view']]],
         ['group' => 'مشتریان', 'items' => ['users', 'services', 'app-accounts', ['tickets', 'تیکت‌ها', 'chats-circle', 'rose', 'tickets.view']]],
         ['group' => 'فروش', 'items' => ['orders', 'payments', 'transactions']],
         ['group' => 'محصولات', 'items' => ['products', 'categories', 'brands', ['prices', 'قیمت هر ربات', 'percent', 'orange', 'discounts.view'], 'product-prices', 'stock', 'coupons', 'gift-cards']],
         ['group' => 'سرور و پرداخت', 'items' => ['servers', 'inbounds', 'locations', 'payment-methods', 'bank-cards', 'crypto-wallets']],
-        ['group' => 'نمایندگی', 'items' => ['resellers', 'reseller-tiers', 'reseller-requests', 'reseller-invoices']],
+        ['group' => 'نمایندگی', 'items' => ['resellers', 'reseller-tiers', 'reseller-requests', 'reseller-invoices', ['reseller-wallets', 'کیف پول نمایندگان', 'wallet', 'emerald', 'wallets.view']]],
         ['group' => 'بازاریابی', 'items' => ['broadcasts', 'campaigns', 'tracking-links']],
         ['group' => 'محتوای ربات', 'items' => [['menu', 'منوساز', 'squares-four', 'sky', 'content.view'], 'buttons', ['texts', 'متن‌های ربات', 'text-aa', 'sky', 'content.view'], 'channels', 'tutorials', 'faqs', 'notices', 'departments', 'canned-replies']],
         ['group' => 'سیستم', 'items' => ['bots', 'admins', 'roles', ['settings', 'تنظیمات', 'gear-six', 'slate', 'settings.view'], ['modules', 'ماژول‌ها', 'puzzle-piece', 'slate', 'system.view', true], 'api-keys', 'webhooks', ['backups', 'بکاپ', 'cloud-arrow-up', 'slate', 'system.view', true], ['updates', 'به‌روزرسانی', 'arrows-clockwise', 'slate', 'system.view', true], ['health', 'وضعیت سیستم', 'heartbeat', 'slate', 'system.view', true], 'activity']],
@@ -49,7 +50,7 @@ final class Navigation
                     continue;
                 }
                 [$path, $label, $icon, $color, $permission] = $item;
-                if (($permission === '' || $admin->allowed($permission)) && (empty($item[5]) || empty($admin->bot_ids))) {
+                if (($permission === '' || $this->permitted($admin, $permission)) && (empty($item[5]) || empty($admin->bot_ids))) {
                     $items[] = ['key' => $path ?: 'home', 'label' => $label, 'icon' => $icon, 'color' => $color, 'url' => rtrim($base.'/'.$path, '/'), 'badge' => self::BADGES[$path] ?? null];
                 }
             }
@@ -65,6 +66,16 @@ final class Navigation
     }
 
     /** @return array<string,int> */
+    /** مجوز یک آیتم منو. «wallets.view» برای مدیر دارای دسترسی نمایندگان و برای خود نماینده (فقط صورت‌حساب خودش) باز است. */
+    public function permitted(Admin $admin, string $permission): bool
+    {
+        if ($permission === 'wallets.view') {
+            return $admin->allowed('resellers.view') || Reseller::query()->where('admin_id', $admin->id)->exists();
+        }
+
+        return $admin->allowed($permission);
+    }
+
     public function badges(Admin $admin): array
     {
         return Cache::remember('nav-badges:'.$admin->id, 20, function () use ($admin): array {

@@ -51,7 +51,8 @@ final class PaymentService
     }
 
     /** @return array{0:Payment,1:PaymentStart} */
-    public function start(User $user, PaymentMethod $method, int $amount, ?Order $order = null): array
+    /** @param array<string,mixed> $meta هدف پرداخت، مثلاً ['purpose' => 'reseller_sales'] */
+    public function start(User $user, PaymentMethod $method, int $amount, ?Order $order = null, array $meta = []): array
     {
         if ($amount < 1 || ! $method->accepts($amount)) {
             throw new ShopException('این مبلغ با این روش قابل پرداخت نیست.');
@@ -63,7 +64,7 @@ final class PaymentService
         $fee = $method->feeFor($amount);
         $payment = Payment::query()->create([
             'bot_id' => $user->bot_id, 'user_id' => $user->id, 'order_id' => $order?->id, 'payment_method_id' => $method->id, 'gateway' => $method->gateway, 'status' => PaymentStatus::Pending,
-            'amount' => $amount, 'fee' => $fee, 'payable_rial' => ($amount + $fee) * 10, 'expires_at' => now()->addMinutes(max(5, (int) setting('payments.ttl', 30, $user->bot_id))),
+            'amount' => $amount, 'fee' => $fee, 'payable_rial' => ($amount + $fee) * 10, 'expires_at' => now()->addMinutes(max(5, (int) setting('payments.ttl', 30, $user->bot_id))), 'meta' => $meta ?: null,
         ]);
         $payment->setRelation('user', $user)->setRelation('order', $order)->setRelation('method', $method);
         try {
@@ -130,7 +131,9 @@ final class PaymentService
                     return false;
                 }
                 $locked->update(['status' => PaymentStatus::Paid, 'paid_at' => now(), 'reference' => $result->reference ?? $locked->reference, 'txid' => $result->txid ?? $locked->txid, 'error' => null, 'meta' => [...($locked->meta ?? []), ...array_filter(['card' => $result->card])]]);
-                $this->wallet->apply($locked->user, TxType::Deposit, $locked->amount, 'پرداخت با '.($locked->method->title ?? $locked->gateway), "payment:{$locked->id}", $locked);
+                // شارژ برای فروش نمایندگی جدا ثبت می‌شود تا در صورت‌حساب نماینده دیده شود
+                $sales = ($locked->meta['purpose'] ?? null) === 'reseller_sales';
+                $this->wallet->apply($locked->user, TxType::Deposit, $locked->amount, $sales ? 'شارژ کیف فروش نماینده' : 'پرداخت با '.($locked->method->title ?? $locked->gateway), "payment:{$locked->id}", $locked, $sales ? ['purpose' => 'reseller_sales'] : []);
 
                 return true;
             });

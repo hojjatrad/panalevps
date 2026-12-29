@@ -326,7 +326,7 @@ final class OrderService
             return true;
         }
         try {
-            $this->wallet->apply($reseller->user, TxType::Wholesale, -$order->cost, "هزینه عمده سفارش {$order->code}", "wholesale:{$order->id}", $order);
+            $this->wallet->apply($reseller->user, TxType::Wholesale, -$order->cost, 'فروش '.$order->title().' • '.$order->code, "wholesale:{$order->id}", $order);
             $order->update(['payload' => [...($order->payload ?? []), 'wholesale_charged' => $order->cost]]);
 
             return true;
