@@ -117,15 +117,18 @@ final class UpdateService
         }
     }
 
+    /** پیشرفت دانلود از Guzzle؛ مقدار کل و دریافت‌شده بر حسب بایت */
+    private function reportDownload(int|float $total, int|float $done): void
+    {
+        $this->progress->download((int) $done, (int) $total);
+    }
+
     private function download(string $url, string $target): void
     {
         try {
-            $onProgress = function (int|float $total, int|float $done): void {
-                $this->progress->download((int) $done, (int) $total);
-            };
             $response = Http::connectTimeout(10)
                 ->timeout(600)
-                ->withOptions(['progress' => $onProgress])
+                ->withOptions(['progress' => $this->reportDownload(...)])
                 ->sink($target)
                 ->get($url);
         } catch (ConnectionException) {
