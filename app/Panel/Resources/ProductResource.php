@@ -135,7 +135,11 @@ final class ProductResource extends Resource
     private function plansOptions(): array
     {
         $options = [];
-        $servers = Server::query()->with(['inbounds' => fn ($q) => $q->whereNull('missing_at')->orderBy('sort')->orderBy('id')])->orderBy('sort')->limit(300)->get();
+        $reseller = $this->ownReseller();
+        $servers = Server::query()->with(['inbounds' => fn ($q) => $q->whereNull('missing_at')->orderBy('sort')->orderBy('id')])
+            // نماینده فقط روی سرورهای مجازش محصول می‌سازد؛ بدون سرور مجاز، محصول ساخته می‌شود ولی فروخته نمی‌شود
+            ->when($reseller !== null, fn ($q) => $q->whereIn('id', array_map('intval', $reseller->server_ids ?? [])))
+            ->orderBy('sort')->limit(300)->get();
         foreach ($servers as $server) {
             foreach ($server->inbounds as $inbound) {
                 $state = $inbound->sells() ? '' : ' (خاموش)';

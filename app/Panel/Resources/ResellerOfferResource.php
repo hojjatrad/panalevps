@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Panel\Resources;
 
-use App\Core\Support\Fa;
 use App\Exceptions\ShopException;
 use App\Models\Bot;
 use App\Models\Product;
@@ -13,6 +12,7 @@ use App\Models\ResellerOffer;
 use App\Panel\Column;
 use App\Panel\Field;
 use App\Panel\Resource;
+use App\Services\Resellers\ResellerOffers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -85,32 +85,13 @@ final class ResellerOfferResource extends Resource
 
     public function saving(array $data, ?Model $record): array
     {
-        $botId = (int) ($data['bot_id'] ?? $record?->getAttribute('bot_id'));
-        $productId = (int) ($data['product_id'] ?? $record?->getAttribute('product_id'));
-        $bot = Bot::query()->find($botId);
+        $bot = Bot::query()->find((int) ($data['bot_id'] ?? $record?->getAttribute('bot_id')));
         $reseller = $bot?->reseller_id !== null ? Reseller::query()->find($bot->reseller_id) : null;
-        if ($reseller === null) {
-            throw new ShopException('این ربات متعلق به نماینده نیست.');
+        $product = Product::query()->find((int) ($data['product_id'] ?? $record?->getAttribute('product_id')));
+        if ($bot === null || $reseller === null || $product === null) {
+            throw new ShopException('ربات یا محصول نامعتبر است.');
         }
-        $product = Product::query()->find($productId);
-        if ($product === null || $product->owner_reseller_id !== null) {
-            throw new ShopException('فقط محصول ادمین را می‌توان برای نماینده فعال کرد.');
-        }
-        if (! $reseller->canSell($productId)) {
-            throw new ShopException('این محصول برای این نماینده مجاز نشده است. اول در فرم نماینده آن را مجاز کنید.');
-        }
-        $cost = $product->product_class_id !== null ? $reseller->baseCost((int) $product->volume_bytes, (int) $product->product_class_id) : null;
-        if ($cost === null) {
-            throw new ShopException('کلاس محصول یا قیمت پایه‌ی هر گیگ این کلاس برای نماینده تعیین نشده است.');
-        }
-        if ((int) ($data['price'] ?? 0) < $cost) {
-            throw new ShopException('قیمت فروش نمی‌تواند کمتر از قیمت پایه‌ی نماینده ('.Fa::money($cost).') باشد.');
-        }
-        $duplicate = ResellerOffer::query()->where('bot_id', $botId)->where('product_id', $productId)
-            ->when($record !== null, fn (Builder $q) => $q->whereKeyNot($record->getKey()))->exists();
-        if ($duplicate) {
-            throw new ShopException('این محصول قبلاً در این ربات تنظیم شده است.');
-        }
+        app(ResellerOffers::class)->assertPrice($reseller, $bot, $product, (int) ($data['price'] ?? 0), $record?->getKey());
 
         return $data;
     }
