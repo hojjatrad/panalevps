@@ -12,6 +12,7 @@ use App\Models\AppAccount;
 use App\Models\Inbound;
 use App\Models\Reservation;
 use App\Models\Service;
+use App\Models\User;
 use App\Repositories\ServiceRepository;
 use App\Repositories\UserRepository;
 use App\Services\Media\QrRenderer;
@@ -28,6 +29,7 @@ use App\Telegram\Api\InputFile;
 use App\Telegram\Ctx;
 use App\Telegram\Support\Btn;
 use App\Telegram\Support\Screen;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
@@ -53,11 +55,26 @@ final class ServiceHandler
             $left = $s->daysLeft() !== null && $s->status === ServiceStatus::Active ? ' • '.Fa::days($s->daysLeft()) : '';
             $screen->row(Btn::cb($s->status->emoji().' '.$s->name.$left, 'sv:'.$s->id));
         }
-        if (Reservation::query()->where('user_id', $ctx->user->id)->where('status', Reservation::WAITING)->exists()) {
+        if ($this->hasWaitingReservation($ctx->user)) {
             $screen->row(Btn::cb(bt('reservation.button'), 'sw'));
         }
         $ctx->show($screen->row($page > 1 ? Btn::cb(bt('common.newer'), 's:'.($page - 1)) : null, $total > $page * self::PER_PAGE ? Btn::cb(bt('common.older'), 's:'.($page + 1)) : null)
             ->row(Btn::cb(bt('service.claim'), 'scl'))->back());
+    }
+
+    /**
+     * اگر جدول رزروها روی سرور اجرا نشده باشد، لیست سرویس‌ها نباید خراب شود؛ فقط دکمه رزرو نشان داده نمی‌شود
+     * و خطا در گزارش ثبت می‌شود تا مایگریشن اجرا شود.
+     */
+    private function hasWaitingReservation(User $user): bool
+    {
+        try {
+            return Reservation::query()->where('user_id', $user->id)->where('status', Reservation::WAITING)->exists();
+        } catch (QueryException $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     public function view(Ctx $ctx, ?Service $service = null, ?string $notice = null): void
