@@ -139,11 +139,14 @@ final class ResellerService
      *
      * @return array{login:string,password:string}
      */
-    public function panelPassword(Reseller $reseller): array
+    public function panelPassword(Reseller $reseller, bool $regenerate = false): array
     {
         $admin = Admin::query()->findOrFail($reseller->admin_id);
-        $password = Str::random(12);
-        $admin->update(['password' => $password]);
+        $password = $admin->panel_password;
+        if ($regenerate || $password === null || $password === '') {
+            $password = Str::random(12);
+            $admin->forceFill(['password' => $password, 'panel_password' => $password])->save();
+        }
 
         return ['login' => (string) $admin->email, 'password' => $password];
     }

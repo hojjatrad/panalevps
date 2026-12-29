@@ -86,4 +86,10 @@ class Product extends BaseModel
     {
         return data_get($this->options, $key, $default);
     }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<ProductClass, $this> */
+    public function productClass(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ProductClass::class, 'product_class_id');
+    }
 }

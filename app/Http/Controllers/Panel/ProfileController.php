@@ -59,7 +59,9 @@ final class ProfileController extends Controller
     {
         $data = $request->validate(['current' => ['required', 'current_password:admin'], 'password' => ['required', 'confirmed', Password::min(10)->letters()->numbers()]], [], ['current' => 'رمز فعلی', 'password' => 'رمز تازه']);
         $admin = $this->admin();
-        $admin->forceFill(['password' => $data['password'], 'remember_token' => null])->save();
+        // رمز نماینده قابل‌نمایش در ربات است، پس با هر تغییر همان‌جا هم ذخیره می‌شود
+        $isReseller = \App\Models\Reseller::query()->where('admin_id', $admin->id)->exists();
+        $admin->forceFill(['password' => $data['password'], 'remember_token' => null, 'panel_password' => $isReseller ? $data['password'] : null])->save();
         // نشست‌های دستگاه‌های دیگر با رمز قبلی از کار می‌افتند
         Auth::guard('admin')->logoutOtherDevices($data['password']);
         $this->activity->write('password_changed', $admin);
