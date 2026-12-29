@@ -16,6 +16,6 @@ final class MiniAppController extends Controller
         abort_unless((bool) setting('mini.enabled', true, $model->id), 404);
         $brand = (string) setting('general.brand', $model->name, $model->id);
 
-        return view('mini', ['title' => $brand, 'boot' => ['bot' => $model->id, 'brand' => $brand, 'color' => $model->color ?: '#6366f1', 'botUrl' => $model->link(), 'version' => (string) config('platform.version')]]);
+        return view('mini', ['title' => $brand, 'boot' => ['bot' => $model->id, 'brand' => $brand, 'color' => $model->color ?: '#6366f1', 'botUrl' => $model->link(), 'version' => (string) config('platform.version'), 'api' => '/tg-api/v1']]);
     }
 }

@@ -125,6 +125,7 @@ Route::prefix((string) config('platform.panel_path'))->name('panel.')->middlewar
             Route::get('updates', 'updates')->name('updates');
             Route::get('updates/progress', 'updateProgress')->name('updates.progress');
             Route::post('updates', 'update')->name('updates.install');
+            Route::post('updates/reset', 'resetUpdate')->name('updates.reset');
         });
 
         Route::controller(ProfileController::class)->prefix('profile')->group(function (): void {

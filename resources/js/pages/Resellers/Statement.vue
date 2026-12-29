@@ -57,6 +57,7 @@ function print() {
                             <th class="p-3 text-start font-bold">تاریخ</th>
                             <th class="p-3 text-start font-bold">کد سفارش</th>
                             <th class="p-3 text-start font-bold">سرویس</th>
+                            <th class="p-3 text-start font-bold">ربات فروش</th>
                             <th class="p-3 text-start font-bold">کسر شده</th>
                             <th class="p-3 text-start font-bold">موجودی بعد</th>
                         </tr>
@@ -66,10 +67,11 @@ function print() {
                             <td class="p-3 whitespace-nowrap">{{ row.date }}</td>
                             <td class="p-3 font-mono text-[12.5px]" dir="ltr">{{ row.order_code }}</td>
                             <td class="p-3">{{ row.service }}</td>
+                            <td class="p-3 font-mono text-[12.5px]" dir="ltr">{{ row.bot }}</td>
                             <td class="p-3 font-bold text-rose-500">{{ row.amount_text }}</td>
                             <td class="p-3">{{ row.balance_after }}</td>
                         </tr>
-                        <tr v-if="invoice.length === 0"><td colspan="5" class="p-8 text-center text-soft">هنوز فروشی از کیف فروش این نماینده کسر نشده است.</td></tr>
+                        <tr v-if="invoice.length === 0"><td colspan="6" class="p-8 text-center text-soft">هنوز فروشی از کیف فروش این نماینده کسر نشده است.</td></tr>
                     </tbody>
                 </table>
             </div>

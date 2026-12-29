@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 use phpseclib3\Crypt\EC;
 use phpseclib3\Crypt\PublicKeyLoader;
 use RuntimeException;
@@ -43,6 +44,27 @@ final class UpdateService
     public static function command(): ?string
     {
         return Environment::kind() === 'docker' ? 'git pull && docker compose up -d --build' : null;
+    }
+
+    /**
+     * نصب را در پردازه‌ی جدای CLI اجرا می‌کند. اگر درخواست وب (یا PHP-FPM) قطع شود، نصب ادامه پیدا می‌کند
+     * و بکاپ، جایگزینی و migration را کامل می‌کند؛ پیشرفت از فایل وضعیت خوانده می‌شود.
+     */
+    public static function spawn(?string $zip): void
+    {
+        $php = Environment::phpBinary();
+        if ($php === '') {
+            throw new ShopException('فایل اجرایی PHP پیدا نشد.');
+        }
+        $parts = [$php, base_path('artisan'), 'panel:update'];
+        if ($zip !== null) {
+            $parts[] = '--file='.$zip;
+        }
+        $command = implode(' ', array_map('escapeshellarg', $parts));
+        $log = storage_path('logs/update.log');
+        File::ensureDirectoryExists(dirname($log), 0750);
+        // «&» پردازه را جدا می‌کند؛ خروجی به فایل می‌رود تا لوله‌ای باز نماند
+        Process::fromShellCommandline('nohup '.$command.' >> '.escapeshellarg($log).' 2>&1 < /dev/null &', base_path())->mustRun();
     }
 
     /** @return array{current:string, latest:?string, available:bool, notes:string, url:?string, published:?string, asset:?string, checksum:?string, signature:?string, error:?string} */

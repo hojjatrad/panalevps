@@ -68,7 +68,7 @@ final class ResellerWalletController extends Controller
         ];
 
         $transactions = (clone $base)->orderByDesc('id')->paginate(40)->withQueryString();
-        $orders = Order::query()->with(['product', 'service'])
+        $orders = Order::query()->with(['product', 'service', 'bot'])
             ->whereIn('id', (clone $base)->where('type', TxType::Wholesale->value)->where('reference_type', 'order')->pluck('reference_id'))
             ->get()->keyBy('id');
 
@@ -92,6 +92,7 @@ final class ResellerWalletController extends Controller
                 return $line($t) + [
                     'order_code' => $order?->code ?? '—',
                     'service' => $order !== null ? $order->title() : $t->description,
+                    'bot' => $order?->bot?->username ? '@'.$order->bot->username : '—',
                 ];
             });
 

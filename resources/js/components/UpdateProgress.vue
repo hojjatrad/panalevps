@@ -19,7 +19,7 @@ const count = computed(() => props.state.steps?.length ?? 0)
             <span class="block h-full rounded-full bg-primary transition-[width] duration-500" :style="{ width: `${state.percent}%` }" />
         </div>
         <div class="flex flex-wrap justify-between gap-2 text-[12.5px] text-soft">
-            <span>مرحله {{ fa(state.step + 1) }} از {{ fa(count) }}<template v-if="state.detail"> • {{ state.detail }}</template></span>
+            <span v-if="state.status !== 'queued'">مرحله {{ fa(state.step + 1) }} از {{ fa(count) }}<template v-if="state.detail"> • {{ state.detail }}</template></span>
             <span>{{ minutes > 0 ? `${fa(minutes)} دقیقه از شروع گذشته` : 'تازه شروع شد' }}</span>
         </div>
         <p v-if="state.status === 'stale'" class="rounded-xl bg-amber-50 p-3 text-[12.5px] leading-7 text-amber-800">

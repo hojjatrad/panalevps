@@ -1,6 +1,7 @@
 import { tg } from './tg'
 
-const BASE = '/api/client/v1'
+// آدرس API مینی‌اپ از صفحه‌ی شل می‌آید؛ پیش‌فرض همان مسیر عمومی Client API است
+const BASE = window.MINI?.api ?? '/api/client/v1'
 let token = null
 let entering = null
 
