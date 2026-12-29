@@ -17,6 +17,10 @@ final class ResellerOffers
     /** کمترین قیمت فروش مجاز = هزینه‌ی پایه‌ی نماینده برای این محصول. */
     public function minPrice(Reseller $reseller, Product $product): int
     {
+        // محصول بدون کلاس (نامحدود/زمانی): هزینه‌ی نماینده همان قیمت ادمین است، بدون تخفیف
+        if ($product->product_class_id === null) {
+            return (int) $product->price;
+        }
         $cost = $product->product_class_id !== null ? $reseller->baseCost((int) $product->volume_bytes, (int) $product->product_class_id) : null;
         if ($cost === null) {
             throw new ShopException('کلاس محصول یا قیمت پایه‌ی هر گیگ این کلاس برای نماینده تعیین نشده است.');
