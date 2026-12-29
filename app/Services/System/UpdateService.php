@@ -81,7 +81,7 @@ final class UpdateService
         return $this->remember($key, $result, 3600);
     }
 
-    /** @param array<string,mixed> $result @return array<string,mixed> */
+    /** @param array{current:string, latest:?string, available:bool, notes:string, url:?string, published:?string, asset:?string, checksum:?string, signature:?string, error:?string} $result @return array{current:string, latest:?string, available:bool, notes:string, url:?string, published:?string, asset:?string, checksum:?string, signature:?string, error:?string} */
     private function remember(string $key, array $result, int $seconds): array
     {
         Cache::put($key, $result, $seconds);
