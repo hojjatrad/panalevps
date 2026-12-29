@@ -77,6 +77,7 @@ final class UpdateService
         $asset = fn (string $suffix): ?string => collect((array) ($release['assets'] ?? []))->first(fn ($a): bool => preg_match('/^panalevps-\d[^\/]*'.preg_quote($suffix, '/').'$/', (string) $a['name']) === 1)['browser_download_url'] ?? null;
         $latest = ltrim((string) $release['tag_name'], 'v');
         $result = [...$empty, 'latest' => $latest, 'available' => version_compare($latest, $current, '>'), 'notes' => Str::limit((string) ($release['body'] ?? ''), 8000), 'url' => $release['html_url'] ?? null, 'published' => $release['published_at'] ?? null, 'asset' => $asset('.zip'), 'checksum' => $asset('.zip.sha256'), 'signature' => $asset('.zip.sig')];
+
         return $this->remember($key, $result, 3600);
     }
 
