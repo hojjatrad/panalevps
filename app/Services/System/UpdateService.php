@@ -31,7 +31,10 @@ final class UpdateService
     /** چیزهایی که متعلق به نصب کاربر است و هرگز بازنویسی نمی‌شود */
     private const KEEP = ['.env', 'storage', '.git', 'public/hot', 'node_modules', 'bootstrap/cache'];
 
-    public function __construct(private readonly BackupService $backups) {}
+    /** مدت کش نتیجه‌ی ناموفق یا «نسخه‌ای نیست» (ثانیه)؛ دکمه «بررسی نسخه تازه» همیشه کش را دور می‌زند. */
+    private const FAILURE_TTL = 300;
+
+    public function __construct(private readonly BackupService $backups, private readonly UpdateProgress $progress) {}
 
     /**
      * دستوری که مدیر باید روی سرور بزند، اگر برنامه نمی‌تواند خودش را عوض کند. در داکر، کد داخل ایمیج است و
@@ -59,21 +62,32 @@ final class UpdateService
         try {
             $response = Http::connectTimeout(6)->timeout(15)->withHeaders(['Accept' => 'application/vnd.github+json', 'User-Agent' => 'panalevps'])->get('https://api.github.com/repos/'.config('platform.update.repository').'/releases', ['per_page' => 20]);
         } catch (ConnectionException) {
-            return [...$empty, 'error' => 'سرور به GitHub دسترسی ندارد.'];
+            // خطا را کوتاه‌مدت کش می‌کنیم تا هر بار بازکردن صفحه، تا سقف زمان انتظار GitHub معطل نماند
+            return $this->remember($key, [...$empty, 'error' => 'سرور به GitHub دسترسی ندارد.'], self::FAILURE_TTL);
         }
         if (! $response->successful()) {
-            return [...$empty, 'error' => $response->status() === 404 ? 'مخزن به‌روزرسانی پیدا نشد.' : 'GitHub پاسخ نداد (کد '.$response->status().').'];
+            return $this->remember($key, [...$empty, 'error' => $response->status() === 404 ? 'مخزن به‌روزرسانی پیدا نشد.' : 'GitHub پاسخ نداد (کد '.$response->status().').'], self::FAILURE_TTL);
         }
         $beta = config('platform.update.channel') === 'beta';
         $release = collect((array) $response->json())->first(fn ($r): bool => is_array($r) && empty($r['draft']) && ($beta || empty($r['prerelease'])));
         if ($release === null) {
-            return [...$empty, 'error' => null, 'notes' => 'هنوز نسخه‌ای منتشر نشده است.'];
+            return $this->remember($key, [...$empty, 'error' => null, 'notes' => 'هنوز نسخه‌ای منتشر نشده است.'], self::FAILURE_TTL);
         }
         // کنار بسته برنامه، فایل‌های دیگری مثل افزونه وردپرس هم منتشر می‌شوند
         $asset = fn (string $suffix): ?string => collect((array) ($release['assets'] ?? []))->first(fn ($a): bool => preg_match('/^panalevps-\d[^\/]*'.preg_quote($suffix, '/').'$/', (string) $a['name']) === 1)['browser_download_url'] ?? null;
         $latest = ltrim((string) $release['tag_name'], 'v');
         $result = [...$empty, 'latest' => $latest, 'available' => version_compare($latest, $current, '>'), 'notes' => Str::limit((string) ($release['body'] ?? ''), 8000), 'url' => $release['html_url'] ?? null, 'published' => $release['published_at'] ?? null, 'asset' => $asset('.zip'), 'checksum' => $asset('.zip.sha256'), 'signature' => $asset('.zip.sig')];
-        Cache::put($key, $result, 3600);
+
+        return $this->remember($key, $result, 3600);
+    }
+
+    /**
+     * @param  array{current:string, latest:?string, available:bool, notes:string, url:?string, published:?string, asset:?string, checksum:?string, signature:?string, error:?string}  $result
+     * @return array{current:string, latest:?string, available:bool, notes:string, url:?string, published:?string, asset:?string, checksum:?string, signature:?string, error:?string}
+     */
+    private function remember(string $key, array $result, int $seconds): array
+    {
+        Cache::put($key, $result, $seconds);
 
         return $result;
     }
@@ -84,22 +98,43 @@ final class UpdateService
         if (! $release['available'] || $release['asset'] === null) {
             throw new ShopException($release['error'] ?? 'نسخه تازه‌ای برای نصب نیست.');
         }
+        if ($this->progress->active()) {
+            throw new ShopException('یک به‌روزرسانی دیگر در حال اجراست.');
+        }
+        $this->progress->start();
+        $this->progress->step(1);
         $zip = storage_path('app/tmp/update-'.Str::lower(Str::random(10)).'.zip');
         File::ensureDirectoryExists(dirname($zip), 0750);
         try {
             $this->download($release['asset'], $zip);
+            $this->progress->step(2);
             $this->verify($zip, $release);
 
             return $this->installFromFile($zip, (string) $release['latest']);
+        } catch (Throwable $e) {
+            // خطای دانلود یا بررسی، پیش از رسیدن به installFromFile؛ تا وضعیت «در حال اجرا» باقی نماند
+            $this->progress->fail(Str::limit($e->getMessage(), 300));
+
+            throw $e;
         } finally {
             File::delete($zip);
         }
     }
 
+    /** پیشرفت دانلود از Guzzle؛ مقدار کل و دریافت‌شده بر حسب بایت */
+    private function reportDownload(int|float $total, int|float $done): void
+    {
+        $this->progress->download((int) $done, (int) $total);
+    }
+
     private function download(string $url, string $target): void
     {
         try {
-            $response = Http::connectTimeout(10)->timeout(600)->sink($target)->get($url);
+            $response = Http::connectTimeout(10)
+                ->timeout(600)
+                ->withOptions(['progress' => $this->reportDownload(...)])
+                ->sink($target)
+                ->get($url);
         } catch (ConnectionException) {
             throw new ShopException('دانلود بسته به‌روزرسانی ناموفق بود. دوباره تلاش کنید.');
         }
@@ -156,6 +191,9 @@ final class UpdateService
         if (! $lock->get()) {
             throw new ShopException('یک به‌روزرسانی دیگر در حال اجراست.');
         }
+        if (! $this->progress->active()) {
+            $this->progress->start();
+        }
         $temp = storage_path('app/tmp/update-'.Str::lower(Str::random(10)));
         $rollback = storage_path('app/rollback-'.date('YmdHis'));
         $update = null;
@@ -165,7 +203,9 @@ final class UpdateService
         $this->sweep();
         try {
             File::ensureDirectoryExists($temp, 0750);
+            $this->progress->step(3);
             ModuleManager::extract($zip, $temp);
+            $this->progress->step(4);
             $root = is_file($temp.'/artisan') ? $temp : (string) dirname((glob($temp.'/*/artisan') ?: [''])[0]);
             $version = trim((string) @file_get_contents($root.'/VERSION'));
             if (! is_file($root.'/artisan') || $version === '' || ! is_dir($root.'/vendor')) {
@@ -180,19 +220,25 @@ final class UpdateService
             }
             $this->assertWritable($root);
             // اول حالت تعمیر، بعد بکاپ؛ تا اگر نسخه تازه شکست خورد، سفارشی که در این فاصله ثبت شده از دست نرود
+            $this->progress->step(5);
             Artisan::call('down', ['--retry' => 15]);
             $backup = $this->backups->create('before_update', '');
             $update = SystemUpdate::query()->create(['from_version' => (string) config('platform.version'), 'to_version' => $version, 'status' => 'running', 'backup_file' => $backup->file]);
             $schema = SchemaSnapshot::take();
             $log[] = 'بکاپ ساخته شد: '.$backup->file;
+            $this->progress->step(6);
             $log[] = $this->swap($root, $rollback).' فایل جایگزین شد';
             $this->refresh();
             $migrating = true;
+            $this->progress->step(7);
             $log[] = $this->migrate();
+            $this->progress->step(8);
             $this->finish($update, 'done', $log);
+            $this->progress->finish();
         } catch (Throwable $e) {
             $log[] = 'خطا: '.$e->getMessage();
             if (is_dir($rollback)) {
+                $this->progress->detail('برگشت به نسخه قبلی');
                 $this->undo($rollback);
                 $this->refresh();
                 $log[] = 'فایل‌های نسخه قبلی برگشت';
@@ -209,6 +255,7 @@ final class UpdateService
                 }
             }
             $update !== null && $this->finish($update, 'failed', $log);
+            $this->progress->fail(Str::limit($e->getMessage(), 300));
             throw $e instanceof ShopException ? $e : new ShopException('به‌روزرسانی کامل نشد و نسخه قبلی برگشت. خطا: '.Str::limit($e->getMessage(), 450), 0, $e);
         } finally {
             Artisan::call('up');

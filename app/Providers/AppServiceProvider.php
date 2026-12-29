@@ -26,6 +26,7 @@ use App\Telegram\Support\BotText;
 use App\Vpn\PanelRegistry;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -52,6 +53,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Model::preventLazyLoading($this->app->environment('testing') && (bool) config('platform.strict_lazy'));
+        // وضعیت نصب به‌روزرسانی در حالت تعمیر هم باید خوانده شود تا نوار پیشرفت کار کند
+        PreventRequestsDuringMaintenance::except([trim((string) config('platform.panel_path'), '/').'/updates/progress']);
         Routes::register($this->app->make(BotRouter::class));
         $hooks = $this->app->make(Hooks::class);
         BotEvents::register($hooks);
