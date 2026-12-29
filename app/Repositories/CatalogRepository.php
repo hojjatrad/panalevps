@@ -81,10 +81,13 @@ final class CatalogRepository
     {
         // ربات نماینده فقط محصول‌های ادمینی را دارد که ادمین مجاز کرده و نماینده در ربات خودش فعال کرده، به‌علاوه محصول‌های خودش
         $resellerId = Bot::query()->whereKey($botId)->value('reseller_id');
-        $granted = $resellerId !== null ? array_map('intval', (array) (Reseller::query()->whereKey($resellerId)->first()?->granted_product_ids ?? [])) : [];
+        $reseller = $resellerId !== null ? Reseller::query()->whereKey($resellerId)->first() : null;
+        $granted = array_map('intval', (array) ($reseller?->granted_product_ids ?? []));
+        // محصول خود نماینده فقط وقتی فروخته می‌شود که حداقل یکی از سرورهایش در سرورهای مجاز نماینده باشد
+        $serverIds = array_map('intval', (array) ($reseller?->server_ids ?? []));
 
         return Product::query()->active()->forBot($botId)->when(! $forReseller, fn (Builder $q) => $q->where('audience', '!=', 'reseller'))
-            ->when($resellerId !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('owner_reseller_id', $resellerId)->orWhere(fn (Builder $o) => $o
+            ->when($resellerId !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where(fn (Builder $own) => $own->where('owner_reseller_id', $resellerId)->whereHas('servers', fn (Builder $s) => $s->whereIn('servers.id', $serverIds)))->orWhere(fn (Builder $o) => $o
                 ->whereIn('id', ResellerOffer::query()->where('bot_id', $botId)->where('is_active', true)->select('product_id'))
                 ->whereIn('id', $granted))))
             // نماینده می‌تواند محصولی را در ربات خودش پنهان کند
