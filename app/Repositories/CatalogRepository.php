@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Models\Bot;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Reseller;
+use App\Models\ResellerOffer;
 use App\Models\Service;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -76,7 +79,14 @@ final class CatalogRepository
     /** @return Builder<Product> */
     private function products(int $botId, bool $forReseller): Builder
     {
+        // ربات نماینده فقط محصول‌های ادمینی را دارد که ادمین مجاز کرده و نماینده در ربات خودش فعال کرده، به‌علاوه محصول‌های خودش
+        $resellerId = Bot::query()->whereKey($botId)->value('reseller_id');
+        $granted = $resellerId !== null ? array_map('intval', (array) (Reseller::query()->whereKey($resellerId)->first()?->granted_product_ids ?? [])) : [];
+
         return Product::query()->active()->forBot($botId)->when(! $forReseller, fn (Builder $q) => $q->where('audience', '!=', 'reseller'))
+            ->when($resellerId !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('owner_reseller_id', $resellerId)->orWhere(fn (Builder $o) => $o
+                ->whereIn('id', ResellerOffer::query()->where('bot_id', $botId)->where('is_active', true)->select('product_id'))
+                ->whereIn('id', $granted))))
             // نماینده می‌تواند محصولی را در ربات خودش پنهان کند
             ->whereDoesntHave('prices', fn (Builder $q) => $q->where('bot_id', $botId)->where('is_hidden', true));
     }

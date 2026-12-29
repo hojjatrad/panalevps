@@ -27,6 +27,7 @@ class Reseller extends BaseModel
             'auto_tier' => 'boolean',
             'server_ids' => 'array',
             'class_rates' => 'array',
+            'granted_product_ids' => 'array',
             'max_services' => 'integer',
             'max_volume_bytes' => 'integer',
             'can_have_bot' => 'boolean',
@@ -113,5 +114,11 @@ class Reseller extends BaseModel
         }
 
         return (int) round($volumeBytes / 1024 ** 3 * $rate);
+    }
+
+    /** آیا این نماینده اجازه دارد محصول ادمین با این شناسه را در ربات خودش بفروشد؟ */
+    public function canSell(int $productId): bool
+    {
+        return in_array($productId, array_map('intval', $this->granted_product_ids ?? []), true);
     }
 }

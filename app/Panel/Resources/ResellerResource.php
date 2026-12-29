@@ -10,6 +10,7 @@ use App\Enums\ServiceStatus;
 use App\Enums\TxType;
 use App\Models\Admin;
 use App\Models\Bot;
+use App\Models\Product;
 use App\Models\ProductClass;
 use App\Models\Reseller;
 use App\Models\ResellerInvoice;
@@ -82,7 +83,7 @@ final class ResellerResource extends Resource
     public function fields(?Model $record): array
     {
         return [
-            ...($record === null ? [Field::user('user_id', 'کاربر')->required()] : []), ...$this->rateFields(), Field::text('title', 'نام نمایندگی')->rules('max:80'), Field::relation('tier_id', 'سطح', ResellerTier::class), Field::toggle('auto_tier', 'ارتقای خودکار سطح')->default(true),
+            ...($record === null ? [Field::user('user_id', 'کاربر')->required()] : []), ...$this->rateFields(), Field::multi('granted_product_ids', 'محصول‌های مجاز برای فروش', fn (): array => Product::query()->whereNull('owner_reseller_id')->orderBy('name')->limit(500)->pluck('name', 'id')->all())->tab('محصولات')->help('فقط این محصول‌های ادمین را نماینده می‌تواند در ربات خودش با قیمت خودش بفروشد.'), Field::text('title', 'نام نمایندگی')->rules('max:80'), Field::relation('tier_id', 'سطح', ResellerTier::class), Field::toggle('auto_tier', 'ارتقای خودکار سطح')->default(true),
             Field::select('billing', 'روش حساب', ['prepaid' => 'پیش‌پرداخت (از موجودی)', 'postpaid' => 'پس‌پرداخت (با سقف بدهی)'])->required()->default('prepaid'), Field::money('credit_limit', 'سقف بدهی')->virtual()->showIf('billing', 'postpaid')->suffix('تومان'),
             Field::relation('parent_id', 'نماینده بالادست', Reseller::class, 'title', fn ($q) => $record !== null ? $q->whereKeyNot($record->getKey()) : $q)->placeholder('ندارد'), Field::toggle('can_have_bot', 'اجازه ساخت ربات اختصاصی')->default(true), Field::toggle('can_have_sub', 'اجازه گرفتن زیرنماینده')->default(false),
             Field::number('max_services', 'سقف تعداد سرویس')->tab('محدودیت‌ها')->help('خالی یعنی طبق سطح'), Field::gb('max_volume_bytes', 'سقف حجم کل')->tab('محدودیت‌ها')->suffix('گیگابایت')->help('صفر یعنی بدون سقف'), Field::multi('server_ids', 'فقط این سرورها', fn (): array => Server::query()->limit(300)->pluck('name', 'id')->all())->tab('محدودیت‌ها')->full()->help('خالی یعنی همه سرورها'),
@@ -145,6 +146,9 @@ final class ResellerResource extends Resource
             $data['max_volume_bytes'] = null;
         }
         $this->takeRates($data, $record);
+        if (array_key_exists('granted_product_ids', $data)) {
+            $data['granted_product_ids'] = array_values(array_unique(array_map('intval', (array) $data['granted_product_ids'])));
+        }
 
         return $data;
     }

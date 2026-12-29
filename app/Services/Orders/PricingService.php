@@ -14,6 +14,7 @@ use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Reseller;
+use App\Models\ResellerOffer;
 use App\Models\User;
 use App\Services\RateService;
 use Illuminate\Database\Eloquent\Builder;
@@ -106,7 +107,8 @@ final class PricingService
     public function unitPrice(User $user, Product $product, array $input = []): array
     {
         $reseller = $this->resellerOf($user);
-        $base = $this->basePrice($product, $input, $user->bot_id, $reseller?->tier_id);
+        // قیمت فروش نماینده در ربات خودش، اگر برای این محصول تعیین کرده باشد
+        $base = $this->offerPrice($user->bot_id, $product) ?? $this->basePrice($product, $input, $user->bot_id, $reseller?->tier_id);
         $lines = [['label' => $product->name, 'amount' => $base['price']]];
         $price = $base['price'];
         if ($product->type !== 'custom' && $product->onSale() && ! $base['override']) {
@@ -174,10 +176,30 @@ final class PricingService
         if ($product->owner_reseller_id !== null && $product->owner_reseller_id === $bot->reseller_id) {
             return (int) $product->cost;
         }
-        // کیف پول نماینده با قیمت پایه محصول کم می‌شود؛ تخفیف سطح فقط روی قیمت فروش خود نماینده اثر دارد
         $reseller = Reseller::query()->find($bot->reseller_id);
+        // محصول کلاس‌دار: کیف پول نماینده با قیمت پایه‌ی کلاس او (حجم × هر گیگ) کم می‌شود
+        if ($product->product_class_id !== null) {
+            $volume = $product->type === 'custom' ? (int) round((float) ($input['gb'] ?? 0) * 1024 ** 3) : (int) $product->volume_bytes;
+            $cost = $reseller?->baseCost($volume, (int) $product->product_class_id);
+            if ($cost === null) {
+                throw new ShopException('قیمت پایه‌ی این محصول برای نماینده تعیین نشده است.');
+            }
 
+            return $cost;
+        }
+        // کیف پول نماینده با قیمت پایه محصول کم می‌شود؛ تخفیف سطح فقط روی قیمت فروش خود نماینده اثر دارد
         return $this->basePrice($product, $input, null, $reseller?->tier_id)['price'];
+    }
+
+    /** قیمت فروش نماینده در ربات او برای محصول ادمین؛ محصول خود نماینده از قیمت خودش استفاده می‌کند. @return array{price:int,override:bool,tier:bool}|null */
+    private function offerPrice(?int $botId, Product $product): ?array
+    {
+        if ($botId === null || $product->owner_reseller_id !== null) {
+            return null;
+        }
+        $offer = ResellerOffer::query()->where('bot_id', $botId)->where('product_id', $product->id)->where('is_active', true)->first();
+
+        return $offer === null ? null : ['price' => (int) $offer->price, 'override' => true, 'tier' => false];
     }
 
     private function wholesaleOf(Bot $bot, int $amount): int
