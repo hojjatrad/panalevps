@@ -18,7 +18,9 @@ final class MiniAppTest extends TestCase
     public function test_page_opens_inside_telegram_only_for_live_bots(): void
     {
         $bot = $this->bot(['name' => 'فروشگاه من', 'color' => '#0ea5e9']);
-        $page = $this->get('/miniapp/'.$bot->id)->assertOk()->assertSee('"color":"#0ea5e9"', false);
+        $page = $this->get('/tg/'.$bot->id)->assertOk()->assertSee('"color":"#0ea5e9"', false)->assertSee('"api":"\/tg-api\/v1"', false);
+        // دکمه‌های قدیمی ربات هم کار کنند
+        $this->get('/miniapp/'.$bot->id)->assertOk();
         $policy = (string) $page->headers->get('Content-Security-Policy');
         $this->assertStringContainsString('https://web.telegram.org', $policy);
         $this->assertStringNotContainsString('unsafe-eval', $policy);
@@ -27,8 +29,8 @@ final class MiniAppTest extends TestCase
         $this->assertStringNotContainsString((string) $bot->token, (string) $page->getContent());
 
         $this->settings(['mini.enabled' => false], $bot->id);
-        $this->get('/miniapp/'.$bot->id)->assertNotFound();
-        $this->get('/miniapp/'.$this->bot(['is_active' => false])->id)->assertNotFound();
+        $this->get('/tg/'.$bot->id)->assertNotFound();
+        $this->get('/tg/'.$this->bot(['is_active' => false])->id)->assertNotFound();
         $this->get('/app/999')->assertNotFound();
     }
 
@@ -38,7 +40,7 @@ final class MiniAppTest extends TestCase
         $bot = $this->bot();
         app(BotManager::class)->setWebhook($bot);
         $button = fn (): array => array_values(array_filter($this->telegram->calls, fn (array $c): bool => $c['method'] === 'setChatMenuButton'));
-        $this->assertSame(['type' => 'web_app', 'text' => 'پنل من', 'web_app' => ['url' => 'https://shop.test/app/'.$bot->id]], $button()[0]['params']['menu_button']);
+        $this->assertSame(['type' => 'web_app', 'text' => 'پنل من', 'web_app' => ['url' => 'https://shop.test/tg/'.$bot->id]], $button()[0]['params']['menu_button']);
 
         $this->settings(['mini.button' => 'فروشگاه'], $bot->id);
         app(Hooks::class)->fire('settings.changed', $bot->id, ['mini.button']);

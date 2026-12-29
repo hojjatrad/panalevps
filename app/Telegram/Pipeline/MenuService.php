@@ -158,7 +158,7 @@ final class MenuService
 
     public static function miniAppUrl(int $botId): string
     {
-        return rtrim((string) config('app.url'), '/').'/miniapp/'.$botId;
+        return rtrim((string) config('app.url'), '/').'/tg/'.$botId;
     }
 
     private function sectionEnabled(string $section): bool

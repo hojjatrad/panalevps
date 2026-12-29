@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Exceptions\ShopException;
+use App\Services\System\UpdateProgress;
 use App\Services\System\UpdateService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
+use Throwable;
 
 /** به‌روزرسانی از خط فرمان؛ همان مسیر دکمه پنل: بکاپ، جایگزینی، migration و در صورت خطا برگشت کامل. */
 final class UpdatePanel extends Command
@@ -20,10 +23,15 @@ final class UpdatePanel extends Command
         if ($this->option('beta')) {
             config(['platform.update.channel' => 'beta']);
         }
+        $file = $this->option('file');
+        $progress = app(UpdateProgress::class);
         try {
-            $file = $this->option('file');
             if (is_string($file) && $file !== '') {
-                $done = $updates->installFromFile($file);
+                try {
+                    $done = $updates->installFromFile($file);
+                } finally {
+                    @unlink($file);
+                }
             } else {
                 $release = $updates->check(true);
                 if ($release['error'] !== null) {
@@ -40,7 +48,9 @@ final class UpdatePanel extends Command
                 }
                 $done = $updates->install();
             }
-        } catch (ShopException $e) {
+        } catch (Throwable $e) {
+            // خطاهای پیش از شروع نصب (مثلاً بررسی نسخه) هم در وضعیت ثبت شوند، وگرنه صفحه منتظر می‌ماند
+            $progress->fail(Str::limit($e->getMessage(), 300));
             $this->error($e->getMessage());
 
             return self::FAILURE;

@@ -23,8 +23,14 @@ final class UpdateProgress
         ['پایان کار و بررسی نهایی', 96],
     ];
 
-    /** اگر این مدت بدون پیشرفت بگذرد، فرض می‌شود فرایند قطع شده است (ثانیه). */
+    /**
+     * اگر پردازه‌ی نصب دیگر زنده نباشد، نصب قطع شده است. اگر PID ثبت نشده باشد (نسخه قدیمی)،
+     * بعد از این مدت بی‌صدا بودن قطع فرض می‌شود (ثانیه).
+     */
     private const STALE_AFTER = 900;
+
+    /** وضعیت «در صف» بیشتر از این مدت بماند یعنی پردازه‌ی نصب شروع نشده است (ثانیه). */
+    private const QUEUE_TIMEOUT = 120;
 
     private int $lastWrite = 0;
 
@@ -33,15 +39,37 @@ final class UpdateProgress
         return storage_path('app/update-progress.json');
     }
 
+    /** پردازه‌ی نصب همین‌جا شروع شده؛ PID خودش را ثبت می‌کند تا زنده بودنش قابل بررسی باشد. */
     public function start(): void
     {
-        $this->write(['status' => 'running', 'step' => 0, 'percent' => 0, 'detail' => '', 'started_at' => time(), 'error' => null]);
+        $this->write(['status' => 'running', 'step' => 0, 'percent' => 0, 'detail' => '', 'started_at' => time(), 'error' => null, 'pid' => getmypid() ?: 0]);
+    }
+
+    /** درخواست نصب ثبت شده و پردازه‌ی جدا هنوز شروع نکرده است. */
+    public function queue(): void
+    {
+        $this->write(['status' => 'queued', 'step' => 0, 'percent' => 0, 'detail' => 'در صف شروع نصب', 'started_at' => time(), 'error' => null, 'pid' => 0]);
     }
 
     /** آیا یک نصب در حال انجام است (و قطع نشده)؟ */
     public function active(): bool
     {
         return $this->read()['status'] === 'running';
+    }
+
+    /** پاک کردن وضعیت گیرکرده؛ فقط وقتی که نصبی زنده نیست. */
+    public function reset(): void
+    {
+        $this->write(['status' => 'idle', 'step' => 0, 'percent' => 0, 'detail' => '', 'error' => null, 'pid' => 0]);
+    }
+
+    public static function alive(int $pid): bool
+    {
+        if ($pid <= 0) {
+            return false;
+        }
+
+        return function_exists('posix_kill') ? @posix_kill($pid, 0) : is_dir('/proc/'.$pid);
     }
 
     public function step(int $index, string $detail = ''): void
@@ -86,7 +114,14 @@ final class UpdateProgress
         $raw = is_array($raw) ? $raw : [];
         $status = (string) ($raw['status'] ?? 'idle');
         $updated = isset($raw['updated_at']) ? (int) $raw['updated_at'] : null;
-        if ($status === 'running' && $updated !== null && time() - $updated > self::STALE_AFTER) {
+        $pid = (int) ($raw['pid'] ?? 0);
+        $alive = self::alive($pid);
+        if ($status === 'running' && $pid > 0 && ! $alive) {
+            // پردازه‌ای که PID دارد ولی زنده نیست: نصب قطع شده، بدون انتظار
+            $status = 'stale';
+        } elseif ($status === 'running' && ! $alive && $updated !== null && time() - $updated > self::STALE_AFTER) {
+            $status = 'stale';
+        } elseif ($status === 'queued' && $updated !== null && time() - $updated > self::QUEUE_TIMEOUT) {
             $status = 'stale';
         }
         $step = min(max(0, (int) ($raw['step'] ?? 0)), count(self::STEPS) - 1);
