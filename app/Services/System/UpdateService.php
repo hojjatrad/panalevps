@@ -120,11 +120,14 @@ final class UpdateService
     private function download(string $url, string $target): void
     {
         try {
-            $response = Http::connectTimeout(10)->timeout(600)
-                ->withOptions(['progress' => function (int|float $total, int|float $done): void {
-                    $this->progress->download((int) $done, (int) $total);
-                }])
-                ->sink($target)->get($url);
+            $onProgress = function (int|float $total, int|float $done): void {
+                $this->progress->download((int) $done, (int) $total);
+            };
+            $response = Http::connectTimeout(10)
+                ->timeout(600)
+                ->withOptions(['progress' => $onProgress])
+                ->sink($target)
+                ->get($url);
         } catch (ConnectionException) {
             throw new ShopException('دانلود بسته به‌روزرسانی ناموفق بود. دوباره تلاش کنید.');
         }
