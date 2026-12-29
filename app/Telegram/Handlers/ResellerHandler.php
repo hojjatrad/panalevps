@@ -13,6 +13,7 @@ use App\Models\Reseller;
 use App\Models\ResellerInvoice;
 use App\Models\ResellerTier;
 use App\Services\Orders\PricingService;
+use App\Services\Reports\ReportService;
 use App\Services\Resellers\ResellerService;
 use App\Telegram\Ctx;
 use App\Telegram\Support\Btn;
@@ -23,7 +24,7 @@ use Illuminate\Support\HtmlString;
 /** نمایندگی: معرفی و درخواست برای کاربر عادی، داشبورد و ربات اختصاصی برای نماینده. */
 final class ResellerHandler
 {
-    public function __construct(private readonly PricingService $pricing, private readonly ResellerService $resellers) {}
+    public function __construct(private readonly PricingService $pricing, private readonly ResellerService $resellers, private readonly ReportService $reports) {}
 
     public function open(Ctx $ctx): void
     {
@@ -49,6 +50,7 @@ final class ResellerHandler
         ]))->row(Btn::cb(bt('shop.open'), 'shop', 'success'), Btn::cb(bt('wallet.top_up'), 'wt'))
             ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_sub ? Btn::cb(bt('reseller.subs'), 'rss') : null)
             ->row(ResellerInvoice::query()->where('reseller_id', $reseller->id)->whereNull('paid_at')->exists() ? Btn::cb(bt('reseller.invoices'), 'rsi') : null, $bots > 0 && $reseller->admin_id !== null ? Btn::cb(bt('reseller.panel'), 'rsl') : null)
+            ->row(Btn::cb(bt('reseller.report'), 'rsr'))
             ->row(setting('reseller.api', true) ? Btn::cb(bt('reseller.api'), 'rsk') : null)->back());
     }
 
@@ -144,6 +146,24 @@ final class ResellerHandler
         $subs = $reseller->children()->with('user')->limit(50)->get();
         $text = $subs->map(fn (Reseller $s): string => bt('reseller.sub_line', ['name' => $s->title, 'sales' => Fa::money($this->resellers->monthlySales($s))]))->implode("\n");
         $ctx->show(Screen::make(bt('reseller.subs_text', ['percent' => Fa::digits((float) ($reseller->tier->commission_percent ?? 0)), 'list' => new HtmlString($text !== '' ? $text : bt('reseller.no_subs'))]))->back('rs'));
+    }
+
+    /** گزارش خود نماینده: فروش، سود، واریزی، خرید عمده، تراز و بدهی در بازه انتخابی. */
+    public function report(Ctx $ctx): void
+    {
+        $reseller = $this->own($ctx);
+        $periods = ['today' => 'امروز', 'yesterday' => 'دیروز', 'week' => '۷ روز', 'month' => '۳۰ روز'];
+        $period = isset($periods[$ctx->args[0] ?? '']) ? (string) $ctx->args[0] : 'month';
+        [$from, $to] = ReportService::range($period);
+        $r = $this->reports->resellerRow($reseller, $from, $to);
+        $text = bt('reseller.report_text', [
+            'period' => $periods[$period], 'sales' => Fa::money($r['sales']), 'orders' => Fa::digits($r['orders']), 'profit' => Fa::money($r['profit']),
+            'deposits' => Fa::money($r['deposits']), 'purchases' => Fa::money($r['purchases']), 'balance' => Fa::money($r['balance']),
+            'debt' => Fa::money($r['debt']), 'services' => Fa::digits($r['services']), 'products' => Fa::digits($r['products']),
+        ]);
+        $ctx->show(Screen::make($text)
+            ->row(...array_map(fn (string $key, string $label): array => Btn::cb(($key === $period ? '✅ ' : '').$label, 'rsr:'.$key), array_keys($periods), $periods))
+            ->back('rs'));
     }
 
     public function invoices(Ctx $ctx): void

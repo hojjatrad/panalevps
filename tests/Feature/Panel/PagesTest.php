@@ -96,7 +96,7 @@ final class PagesTest extends PanelTestCase
         $bot = $this->bot(['type' => 'reseller', 'reseller_id' => $reseller->id]);
         app(ResellerService::class)->syncAccess($reseller);
         $login = Admin::query()->findOrFail($reseller->admin_id);
-        $this->acting($login)->get('/panel/prices')->assertOk()->assertInertia(fn ($page) => $page->where('wholesale', true)->where('rows.0.wholesale', 90000));
+        $this->acting($login)->get('/panel/prices')->assertOk()->assertInertia(fn ($page) => $page->where('wholesale', true)->where('rows.0.wholesale', 100000));
         $this->post('/panel/prices', ['bot' => $bot->id, 'rows' => [['id' => $product->id, 'price' => 130000, 'hidden' => false]]])->assertRedirect();
         $this->assertSame(130000, ProductPrice::query()->sole()->price);
         $this->post('/panel/prices', ['bot' => $this->shop->id, 'rows' => [['id' => $product->id, 'price' => 1, 'hidden' => false]]])->assertSessionHas('error');

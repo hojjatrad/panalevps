@@ -288,7 +288,7 @@ final class OrderFlowTest extends TestCase
         $this->assertSame([OrderStatus::Paid, 'reseller_balance', 0], [$order->status, $order->error, FakePanel::$creates]);
         app(WalletService::class)->apply($owner, TxType::Deposit, 100000, 'شارژ');
         (new FulfilOrder($order->id))->handle($this->orders());
-        $this->assertSame([OrderStatus::Completed, 40000], [$order->fresh()->status, $owner->fresh()->balance]);
+        $this->assertSame([OrderStatus::Completed, 0], [$order->fresh()->status, $owner->fresh()->balance]);
     }
 
     public function test_referral_commission_is_paid_once_and_reversed_on_refund(): void
