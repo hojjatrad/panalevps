@@ -30,7 +30,7 @@ final class SecurityHeaders
         if (! $html || $response instanceof BinaryFileResponse || $response instanceof StreamedResponse) {
             return $response;
         }
-        $mini = $request->is('app', 'app/*');
+        $mini = $request->is('miniapp', 'miniapp/*');
         // مینی‌اپ داخل نسخه وب تلگرام در iframe باز می‌شود؛ بقیه صفحه‌ها در سایت دیگری قابل جاسازی نیستند
         $own = (string) config('platform.frame_ancestors', "'self'");
         $ancestors = $mini && $own !== '*' ? $own.' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org' : $own;

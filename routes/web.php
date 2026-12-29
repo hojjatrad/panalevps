@@ -6,12 +6,14 @@ use App\Http\Controllers\DocsController;
 use App\Http\Controllers\Panel\AuthController;
 use App\Http\Controllers\Panel\DashboardController;
 use App\Http\Controllers\Panel\FileController;
+use App\Http\Controllers\Panel\HelpController;
 use App\Http\Controllers\Panel\InvoiceController;
 use App\Http\Controllers\Panel\MenuController;
 use App\Http\Controllers\Panel\ModuleController;
 use App\Http\Controllers\Panel\PriceController;
 use App\Http\Controllers\Panel\ProfileController;
 use App\Http\Controllers\Panel\ReportController;
+use App\Http\Controllers\Panel\ResellerWalletController;
 use App\Http\Controllers\Panel\ResourceController;
 use App\Http\Controllers\Panel\ServerController;
 use App\Http\Controllers\Panel\SettingsController;
@@ -98,6 +100,9 @@ Route::prefix((string) config('platform.panel_path'))->name('panel.')->middlewar
         Route::get('prices', [PriceController::class, 'show'])->name('prices');
         Route::post('prices', [PriceController::class, 'save'])->name('prices.save');
         Route::get('reports', ReportController::class)->name('reports');
+        Route::get('help', [HelpController::class, 'index'])->name('guide');
+        Route::get('reseller-wallets', [ResellerWalletController::class, 'index'])->name('reseller-wallets');
+        Route::get('reseller-wallets/{id}', [ResellerWalletController::class, 'show'])->whereNumber('id')->name('reseller-wallets.show');
 
         Route::controller(ModuleController::class)->prefix('modules')->group(function (): void {
             Route::get('/', 'show')->name('modules');

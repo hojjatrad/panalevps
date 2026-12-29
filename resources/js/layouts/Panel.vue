@@ -5,6 +5,7 @@ import Dialogs from '../components/Dialogs.vue'
 import Dropdown from '../components/Dropdown.vue'
 import Icon from '../components/Icon.vue'
 import Palette from '../components/Palette.vue'
+import Tour from '../components/Tour.vue'
 import { fa } from '../lib/format'
 import { palette, setTheme, theme } from '../lib/ui'
 
@@ -48,7 +49,7 @@ onBeforeUnmount(() => { clearInterval(timer); stop?.() })
             <nav class="grow overflow-y-auto px-3 pb-6" aria-label="منوی اصلی">
                 <div v-for="group in page.props.nav" :key="group.label" class="mt-3 first:mt-0">
                     <p v-if="group.label" class="mb-1 px-3 text-[11.5px] font-bold text-faint" :class="wide ? '' : 'md:hidden'">{{ group.label }}</p>
-                    <Link v-for="item in group.items" :key="item.key" :href="item.url" prefetch :title="wide ? undefined : item.label" class="relative flex items-center gap-3 rounded-xl px-3 py-[7px] transition-colors" :class="[`c-${item.color}`, active(item) ? 'bg-[color-mix(in_oklab,var(--c)_12%,var(--surface))] font-bold' : 'text-soft hover:bg-raised hover:text-ink', wide ? '' : 'md:justify-center md:px-0']" :aria-current="active(item) ? 'page' : undefined">
+                    <Link v-for="item in group.items" :key="item.key" :href="item.url" :data-tour="item.key" prefetch :title="wide ? undefined : item.label" class="relative flex items-center gap-3 rounded-xl px-3 py-[7px] transition-colors" :class="[`c-${item.color}`, active(item) ? 'bg-[color-mix(in_oklab,var(--c)_12%,var(--surface))] font-bold' : 'text-soft hover:bg-raised hover:text-ink', wide ? '' : 'md:justify-center md:px-0']" :aria-current="active(item) ? 'page' : undefined">
                         <Icon :name="item.icon" size="21" class="text-(--c)" /><span class="grow truncate" :class="wide ? '' : 'md:hidden'">{{ item.label }}</span>
                         <span v-if="badge(item)" class="grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white" :class="wide ? '' : 'md:absolute md:end-1 md:top-0.5'">{{ fa(badge(item)) }}</span>
                     </Link>
@@ -77,6 +78,7 @@ onBeforeUnmount(() => { clearInterval(timer); stop?.() })
             <button type="button" class="flex grow basis-0 flex-col items-center gap-0.5 py-2 text-[11px] text-faint" @click="drawer = true"><Icon name="squares-four" size="23" />بیشتر</button>
         </nav>
         <Palette />
+        <Tour />
         <Dialogs />
     </div>
 </template>

@@ -12,6 +12,8 @@ use App\Models\Bot;
 use App\Models\Reseller;
 use App\Models\ResellerInvoice;
 use App\Models\ResellerTier;
+use App\Services\Orders\Checkout;
+use App\Services\Orders\PaymentService;
 use App\Services\Orders\PricingService;
 use App\Services\Reports\ReportService;
 use App\Services\Resellers\ResellerService;
@@ -24,7 +26,7 @@ use Illuminate\Support\HtmlString;
 /** نمایندگی: معرفی و درخواست برای کاربر عادی، داشبورد و ربات اختصاصی برای نماینده. */
 final class ResellerHandler
 {
-    public function __construct(private readonly PricingService $pricing, private readonly ResellerService $resellers, private readonly ReportService $reports) {}
+    public function __construct(private readonly PricingService $pricing, private readonly ResellerService $resellers, private readonly ReportService $reports, private readonly PaymentService $payments) {}
 
     public function open(Ctx $ctx): void
     {
@@ -48,6 +50,7 @@ final class ResellerHandler
             'balance' => Fa::money($user->balance), 'credit' => new HtmlString($reseller->billing === 'postpaid' ? "\n".bt('reseller.credit', ['debt' => Fa::money($reseller->debt()), 'limit' => Fa::money($user->credit_limit)]) : ''),
             'services' => Fa::digits($user->services()->count()), 'bots' => Fa::digits($bots),
         ]))->row(Btn::cb(bt('shop.open'), 'shop', 'success'), Btn::cb(bt('wallet.top_up'), 'wt'))
+            ->row(Btn::cb(bt('reseller.charge'), 'rsw', 'success'))
             ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_sub ? Btn::cb(bt('reseller.subs'), 'rss') : null)
             ->row(ResellerInvoice::query()->where('reseller_id', $reseller->id)->whereNull('paid_at')->exists() ? Btn::cb(bt('reseller.invoices'), 'rsi') : null, $bots > 0 && $reseller->admin_id !== null ? Btn::cb(bt('reseller.panel'), 'rsl') : null)
             ->row(Btn::cb(bt('reseller.report'), 'rsr'))
@@ -149,6 +152,38 @@ final class ResellerHandler
     }
 
     /** گزارش خود نماینده: فروش، سود، واریزی، خرید عمده، تراز و بدهی در بازه انتخابی. */
+    /** شارژ کیف فروش: مبلغ را انتخاب می‌کند. این پول فقط برای کسر هزینه‌ی فروش نمایندگی استفاده می‌شود. */
+    public function chargeSales(Ctx $ctx): void
+    {
+        $this->own($ctx);
+        $min = (int) setting('wallet.min', 10000);
+        $max = (int) setting('wallet.max', 50000000);
+        $presets = collect([100000, 200000, 500000, 1000000, 2000000, 5000000])->filter(fn (int $a): bool => $a >= $min && $a <= $max);
+        $ctx->show(Screen::make(bt('reseller.charge_ask', ['min' => Fa::money($min), 'max' => Fa::money($max)]))
+            ->grid($presets->map(fn (int $a): array => Btn::cb(Fa::money($a), 'rswm:'.$a)))->back('rs'));
+    }
+
+    /** روش پرداخت برای مبلغ انتخاب‌شده. */
+    public function chargeMethods(Ctx $ctx): void
+    {
+        $this->own($ctx);
+        $amount = $ctx->arg(0);
+        Checkout::assertAmount($amount);
+        $methods = $this->payments->methodsFor($ctx->user, $amount);
+        $screen = Screen::make(bt($methods->isEmpty() ? 'order.no_method' : 'reseller.charge_methods', ['amount' => Fa::money($amount)]));
+        foreach ($methods as $method) {
+            $screen->row(Btn::cb($method->caption(), "rswp:{$method->id}:{$amount}", 'success'));
+        }
+        $ctx->show($screen->back('rsw'));
+    }
+
+    /** شروع پرداخت با هدف «کیف فروش نماینده»؛ بعد از پرداخت همان مبلغ به کیف فروش اضافه می‌شود. */
+    public function chargePay(Ctx $ctx): void
+    {
+        $this->own($ctx);
+        app(PaymentHandler::class)->topUpWith($ctx, ['purpose' => 'reseller_sales']);
+    }
+
     public function report(Ctx $ctx): void
     {
         $reseller = $this->own($ctx);

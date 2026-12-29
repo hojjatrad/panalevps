@@ -18,7 +18,7 @@ final class MiniAppTest extends TestCase
     public function test_page_opens_inside_telegram_only_for_live_bots(): void
     {
         $bot = $this->bot(['name' => 'فروشگاه من', 'color' => '#0ea5e9']);
-        $page = $this->get('/app/'.$bot->id)->assertOk()->assertSee('"color":"#0ea5e9"', false);
+        $page = $this->get('/miniapp/'.$bot->id)->assertOk()->assertSee('"color":"#0ea5e9"', false);
         $policy = (string) $page->headers->get('Content-Security-Policy');
         $this->assertStringContainsString('https://web.telegram.org', $policy);
         $this->assertStringNotContainsString('unsafe-eval', $policy);
@@ -27,8 +27,8 @@ final class MiniAppTest extends TestCase
         $this->assertStringNotContainsString((string) $bot->token, (string) $page->getContent());
 
         $this->settings(['mini.enabled' => false], $bot->id);
-        $this->get('/app/'.$bot->id)->assertNotFound();
-        $this->get('/app/'.$this->bot(['is_active' => false])->id)->assertNotFound();
+        $this->get('/miniapp/'.$bot->id)->assertNotFound();
+        $this->get('/miniapp/'.$this->bot(['is_active' => false])->id)->assertNotFound();
         $this->get('/app/999')->assertNotFound();
     }
 

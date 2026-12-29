@@ -45,9 +45,15 @@ final class PaymentHandler
     /** tm:روش:مبلغ */
     public function topUp(Ctx $ctx): void
     {
+        $this->topUpWith($ctx, []);
+    }
+
+    /** شارژ کیف پول با هدف مشخص؛ مثلاً شارژ کیف فروش نماینده. @param array<string,mixed> $meta */
+    public function topUpWith(Ctx $ctx, array $meta): void
+    {
         $amount = $ctx->arg(1);
         Checkout::assertAmount($amount);
-        $this->begin($ctx, $this->allowed($ctx, $ctx->arg(0), $amount), $amount);
+        $this->begin($ctx, $this->allowed($ctx, $ctx->arg(0), $amount), $amount, null, $meta);
     }
 
     private function allowed(Ctx $ctx, int $methodId, int $amount, ?int $productId = null): PaymentMethod
@@ -55,9 +61,10 @@ final class PaymentHandler
         return $this->payments->methodsFor($ctx->user, $amount, $productId)->firstWhere('id', $methodId) ?? throw new ShopException(bt('payment.method_gone'));
     }
 
-    private function begin(Ctx $ctx, PaymentMethod $method, int $amount, ?Order $order = null): void
+    /** @param array<string,mixed> $meta */
+    private function begin(Ctx $ctx, PaymentMethod $method, int $amount, ?Order $order = null, array $meta = []): void
     {
-        [$payment, $start] = $this->payments->start($ctx->user, $method, $amount, $order);
+        [$payment, $start] = $this->payments->start($ctx->user, $method, $amount, $order, $meta);
         $this->instructions($ctx, $payment, $method, $start);
     }
 
