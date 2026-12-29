@@ -20,7 +20,6 @@ use phpseclib3\Crypt\EC;
 use phpseclib3\Crypt\PublicKeyLoader;
 use RuntimeException;
 use Symfony\Component\Process\Exception\RuntimeException as ProcessException;
-use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
