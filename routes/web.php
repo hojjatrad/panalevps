@@ -118,6 +118,7 @@ Route::prefix((string) config('platform.panel_path'))->name('panel.')->middlewar
             Route::post('backups/{id}/send', 'send')->whereNumber('id')->name('backups.send');
             Route::delete('backups/{id}', 'removeBackup')->whereNumber('id')->name('backups.remove');
             Route::get('updates', 'updates')->name('updates');
+            Route::get('updates/progress', 'updateProgress')->name('updates.progress');
             Route::post('updates', 'update')->name('updates.install');
         });
 

@@ -13,7 +13,9 @@ use App\Models\SystemUpdate;
 use App\Services\ActivityLogger;
 use App\Services\System\BackupService;
 use App\Services\System\HealthService;
+use App\Services\System\UpdateProgress;
 use App\Services\System\UpdateService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -113,15 +115,23 @@ final class SystemController extends Controller
         return redirect()->route('panel.login')->with('login_message', 'بازگردانی کامل شد. با حساب داخل بکاپ وارد شوید.');
     }
 
-    public function updates(Request $request, UpdateService $updates): Response
+    public function updates(Request $request, UpdateService $updates, UpdateProgress $progress): Response
     {
         $this->needWhole('system.view');
 
         return Inertia::render('System/Updates', [
-            'release' => $updates->check($request->boolean('fresh')), 'channel' => config('platform.update.channel'), 'signed' => trim((string) config('platform.update.public_key')) !== '',
+            'release' => $updates->check($request->boolean('fresh')), 'channel' => config('platform.update.channel'), 'signed' => trim((string) config('platform.update.public_key')) !== '', 'progress' => $progress->read(),
             'history' => SystemUpdate::query()->latest('id')->limit(20)->get()->map(fn (SystemUpdate $u): array => ['id' => $u->id, 'from' => $u->from_version, 'to' => $u->to_version, 'status' => $u->status, 'log' => $u->log, 'date' => Jalali::format($u->created_at)])->all(),
             'owner' => $this->admin()->isSuper(), 'command' => UpdateService::command(),
         ]);
+    }
+
+    /** وضعیت زنده نصب به‌روزرسانی برای نوار پیشرفت؛ در حالت تعمیر هم در دسترس است (در bootstrap/app.php). */
+    public function updateProgress(UpdateProgress $progress): JsonResponse
+    {
+        $this->needWhole('system.view');
+
+        return response()->json($progress->read())->header('Cache-Control', 'no-store');
     }
 
     public function update(Request $request, UpdateService $updates): RedirectResponse
