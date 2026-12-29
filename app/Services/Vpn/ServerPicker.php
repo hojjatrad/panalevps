@@ -20,11 +20,12 @@ final class ServerPicker
     /** @return Collection<int, Server> سرورهای مناسب، بهترین اول */
     public function candidates(Product $product, Bot $bot, ?int $locationId = null): Collection
     {
-        $allowed = $bot->reseller_id !== null ? (array) (Reseller::query()->find($bot->reseller_id)->server_ids ?? []) : [];
+        // ربات نماینده فقط روی سرورهای مجاز نماینده می‌فروشد؛ اگر هیچ سرور مجازی نباشد، هیچ سروری انتخاب نمی‌شود
+        $allowed = $bot->reseller_id !== null ? array_map('intval', (array) (Reseller::query()->find($bot->reseller_id)?->server_ids ?? [])) : null;
         $servers = $product->servers()->active()->where('accepts_sales', true)->where('status', '!=', 'down')
             ->where(fn ($q) => $q->whereNull('servers.bot_id')->orWhere('servers.bot_id', $bot->id))
             ->when($locationId, fn ($q) => $q->where('servers.location_id', $locationId))
-            ->when($allowed !== [], fn ($q) => $q->whereIn('servers.id', $allowed))
+            ->when($allowed !== null, fn ($q) => $q->whereIn('servers.id', $allowed ?? []))
             ->with(['location', 'inbounds' => fn ($q) => $q->withTrashed()])->withCount(['services as load_count' => fn ($q) => $q->whereIn('status', [ServiceStatus::Active, ServiceStatus::OnHold, ServiceStatus::Pending])])->get()
             ->filter(fn (Server $s): bool => ($s->capacity === null || $s->load_count < $s->capacity) && $this->inbounds->usable($s, InboundService::chosen($s->getRelationValue('pivot'))) !== null);
 

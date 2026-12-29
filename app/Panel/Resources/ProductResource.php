@@ -81,6 +81,17 @@ final class ProductResource extends Resource
         }
     }
 
+    /** محصول نماینده وقتی قابل فروش است که حداقل یکی از سرورهایش در سرورهای مجاز نماینده باشد. */
+    private function sellable(Product $product): bool
+    {
+        if ($product->owner_reseller_id === null) {
+            return true;
+        }
+        $ids = array_map('intval', (array) (Reseller::query()->find($product->owner_reseller_id)?->server_ids ?? []));
+
+        return $ids !== [] && $product->servers()->whereIn('servers.id', $ids)->exists();
+    }
+
     private function ownReseller(): ?Reseller
     {
         $admin = $this->admin();
@@ -237,7 +248,8 @@ final class ProductResource extends Resource
     {
         return [
             Column::text('name', 'نام')->sortable(), Column::badge('type', 'نوع', array_map(fn (string $l): array => [$l, 'orange'], Product::TYPES))->secondary(), Column::text('category', 'دسته')->value(fn (Product $p): ?string => $p->category?->name),
-            Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
+            Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)),
+            Column::text('sellable', 'وضعیت فروش')->value(fn (Product $p): string => $this->sellable($p) ? 'قابل فروش' : 'غیرقابل فروش (بدون سرور مجاز)')->secondary(), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
             Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), Column::number('sold_count', 'فروش')->sortable()->secondary(), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
         ];
     }
