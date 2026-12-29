@@ -26,6 +26,7 @@ class Reseller extends BaseModel
             'is_active' => 'boolean',
             'auto_tier' => 'boolean',
             'server_ids' => 'array',
+            'class_rates' => 'array',
             'max_services' => 'integer',
             'max_volume_bytes' => 'integer',
             'can_have_bot' => 'boolean',
@@ -90,5 +91,27 @@ class Reseller extends BaseModel
     public function serviceLimit(): ?int
     {
         return $this->max_services ?? $this->tier?->max_services;
+    }
+
+    /** قیمت پایه‌ی هر گیگ این نماینده برای یک کلاس؛ null یعنی تعیین نشده. */
+    public function classRate(int $classId): ?int
+    {
+        $rate = ($this->class_rates ?? [])[$classId] ?? null;
+
+        return $rate === null ? null : (int) $rate;
+    }
+
+    /**
+     * هزینه‌ی پایه‌ی یک محصول برای این نماینده = حجم (گیگ) × قیمت پایه‌ی کلاس او.
+     * null یعنی نمی‌شود حساب کرد (کلاس نیست، قیمت تعیین نشده، یا حجم صفر است).
+     */
+    public function baseCost(int $volumeBytes, ?int $classId): ?int
+    {
+        $rate = $classId !== null ? $this->classRate($classId) : null;
+        if ($rate === null || $volumeBytes <= 0) {
+            return null;
+        }
+
+        return (int) round($volumeBytes / 1024 ** 3 * $rate);
     }
 }

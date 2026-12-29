@@ -10,6 +10,7 @@ use App\Enums\ServiceStatus;
 use App\Enums\TxType;
 use App\Models\Admin;
 use App\Models\Bot;
+use App\Models\ProductClass;
 use App\Models\Reseller;
 use App\Models\ResellerInvoice;
 use App\Models\ResellerTier;
@@ -81,7 +82,7 @@ final class ResellerResource extends Resource
     public function fields(?Model $record): array
     {
         return [
-            ...($record === null ? [Field::user('user_id', 'کاربر')->required()] : []), Field::text('title', 'نام نمایندگی')->rules('max:80'), Field::relation('tier_id', 'سطح', ResellerTier::class), Field::toggle('auto_tier', 'ارتقای خودکار سطح')->default(true),
+            ...($record === null ? [Field::user('user_id', 'کاربر')->required()] : []), ...$this->rateFields(), Field::text('title', 'نام نمایندگی')->rules('max:80'), Field::relation('tier_id', 'سطح', ResellerTier::class), Field::toggle('auto_tier', 'ارتقای خودکار سطح')->default(true),
             Field::select('billing', 'روش حساب', ['prepaid' => 'پیش‌پرداخت (از موجودی)', 'postpaid' => 'پس‌پرداخت (با سقف بدهی)'])->required()->default('prepaid'), Field::money('credit_limit', 'سقف بدهی')->virtual()->showIf('billing', 'postpaid')->suffix('تومان'),
             Field::relation('parent_id', 'نماینده بالادست', Reseller::class, 'title', fn ($q) => $record !== null ? $q->whereKeyNot($record->getKey()) : $q)->placeholder('ندارد'), Field::toggle('can_have_bot', 'اجازه ساخت ربات اختصاصی')->default(true), Field::toggle('can_have_sub', 'اجازه گرفتن زیرنماینده')->default(false),
             Field::number('max_services', 'سقف تعداد سرویس')->tab('محدودیت‌ها')->help('خالی یعنی طبق سطح'), Field::gb('max_volume_bytes', 'سقف حجم کل')->tab('محدودیت‌ها')->suffix('گیگابایت')->help('صفر یعنی بدون سقف'), Field::multi('server_ids', 'فقط این سرورها', fn (): array => Server::query()->limit(300)->pluck('name', 'id')->all())->tab('محدودیت‌ها')->full()->help('خالی یعنی همه سرورها'),
@@ -89,10 +90,53 @@ final class ResellerResource extends Resource
         ];
     }
 
+    /** قیمت پایه‌ی هر گیگ برای هر کلاس فعال؛ کلاس تازه‌ای که ادمین بسازد، خودکار اینجا اضافه می‌شود. */
+    private function rateFields(): array
+    {
+        return ProductClass::query()->where('is_active', true)->orderBy('sort')->get()
+            ->map(fn (ProductClass $c): Field => Field::money('rate_'.$c->getKey(), 'قیمت پایه هر گیگ '.$c->name)->suffix('تومان')->tab('قیمت پایه')->help('خالی یا صفر یعنی این نماینده محصول این کلاس را نمی‌تواند بسازد.'))
+            ->all();
+    }
+
+    /** @return array<string, int|null> */
+    private function rateValues(?Model $record): array
+    {
+        $values = [];
+        foreach (ProductClass::query()->get() as $class) {
+            $values['rate_'.$class->getKey()] = $record instanceof Reseller ? $record->classRate((int) $class->getKey()) : null;
+        }
+
+        return $values;
+    }
+
+    /** ورودی‌های rate_* را به ستون class_rates می‌برد؛ مقدارهای کلاس‌هایی که در فرم نیستند دست نمی‌خورند. */
+    private function takeRates(array &$data, ?Model $record): void
+    {
+        $rates = $record instanceof Reseller ? ($record->class_rates ?? []) : [];
+        $touched = false;
+        foreach (ProductClass::query()->get() as $class) {
+            $key = 'rate_'.$class->getKey();
+            if (! array_key_exists($key, $data)) {
+                continue;
+            }
+            $touched = true;
+            $value = $data[$key];
+            unset($data[$key]);
+            if ($value === null || $value === '' || (int) $value <= 0) {
+                unset($rates[$class->getKey()]);
+            } else {
+                $rates[$class->getKey()] = (int) $value;
+            }
+        }
+        if ($touched) {
+            $data['class_rates'] = $rates === [] ? null : $rates;
+        }
+    }
+
     public function extraValues(?Model $record): array
     {
         /** @var Reseller|null $record */
-        return ['credit_limit' => $record !== null ? (int) $record->user->credit_limit : 0];
+        return ['credit_limit' => $record !== null ? (int) $record->user->credit_limit : 0, ...$this->rateValues($record)];
     }
 
     public function saving(array $data, ?Model $record): array
@@ -100,6 +144,7 @@ final class ResellerResource extends Resource
         if (($data['max_volume_bytes'] ?? null) === 0) {
             $data['max_volume_bytes'] = null;
         }
+        $this->takeRates($data, $record);
 
         return $data;
     }

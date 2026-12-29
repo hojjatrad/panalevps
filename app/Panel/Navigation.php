@@ -18,7 +18,7 @@ final class Navigation
         ['group' => '', 'items' => [['', 'داشبورد', 'house', 'blue', ''], ['help', 'آموزش پنل', 'graduation-cap', 'indigo', ''], ['reports', 'گزارش مالی', 'chart-line-up', 'emerald', 'reports.view']]],
         ['group' => 'مشتریان', 'items' => ['users', 'services', 'app-accounts', ['tickets', 'تیکت‌ها', 'chats-circle', 'rose', 'tickets.view']]],
         ['group' => 'فروش', 'items' => ['orders', 'payments', 'transactions']],
-        ['group' => 'محصولات', 'items' => ['products', 'categories', 'brands', ['prices', 'قیمت هر ربات', 'percent', 'orange', 'discounts.view'], 'product-prices', 'stock', 'coupons', 'gift-cards']],
+        ['group' => 'محصولات', 'items' => ['products', 'categories', 'product-classes', 'brands', ['prices', 'قیمت هر ربات', 'percent', 'orange', 'discounts.view'], 'product-prices', 'stock', 'coupons', 'gift-cards']],
         ['group' => 'سرور و پرداخت', 'items' => ['servers', 'inbounds', 'locations', 'payment-methods', 'bank-cards', 'crypto-wallets']],
         ['group' => 'نمایندگی', 'items' => ['resellers', 'reseller-tiers', 'reseller-requests', 'reseller-invoices', ['reseller-wallets', 'کیف پول نمایندگان', 'wallet', 'emerald', 'wallets.view']]],
         ['group' => 'بازاریابی', 'items' => ['broadcasts', 'campaigns', 'tracking-links']],

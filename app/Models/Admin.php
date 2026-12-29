@@ -19,12 +19,12 @@ class Admin extends Authenticatable
 
     protected $guarded = [];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery', 'two_factor_counter'];
+    protected $hidden = ['password', 'panel_password', 'remember_token', 'two_factor_secret', 'two_factor_recovery', 'two_factor_counter'];
 
     protected function casts(): array
     {
         return [
-            'password' => 'hashed', 'telegram_id' => 'integer', 'bot_ids' => 'array', 'custom_permissions' => 'array', 'allowed_ips' => 'array', 'two_factor_secret' => 'encrypted', 'two_factor_recovery' => 'encrypted:array',
+            'password' => 'hashed', 'panel_password' => 'encrypted', 'telegram_id' => 'integer', 'bot_ids' => 'array', 'custom_permissions' => 'array', 'allowed_ips' => 'array', 'two_factor_secret' => 'encrypted', 'two_factor_recovery' => 'encrypted:array',
             'two_factor_at' => 'datetime', 'preferences' => 'array', 'is_active' => 'boolean', 'last_login_at' => 'datetime',
         ];
     }

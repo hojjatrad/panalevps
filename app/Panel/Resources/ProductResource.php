@@ -6,9 +6,11 @@ namespace App\Panel\Resources;
 
 use App\Core\Support\Fa;
 use App\Enums\ServiceStatus;
+use App\Exceptions\ShopException;
 use App\Models\Category;
 use App\Models\Inbound;
 use App\Models\Product;
+use App\Models\ProductClass;
 use App\Models\Reseller;
 use App\Models\Server;
 use App\Models\Service;
@@ -106,7 +108,7 @@ final class ProductResource extends Resource
         $fixed = ['volume', 'time', 'unlimited', 'test', 'dedicated'];
 
         return [
-            Field::text('name', 'نام محصول')->required()->rules('max:100')->placeholder('۳۰ گیگ یک‌ماهه'), Field::select('type', 'نوع پلن', Product::TYPES)->required()->default('volume'),
+            Field::text('name', 'نام محصول')->required()->rules('max:100')->placeholder('۳۰ گیگ یک‌ماهه'), Field::select('type', 'نوع پلن', Product::TYPES)->required()->default('volume'), Field::relation('product_class_id', 'کلاس', ProductClass::class)->placeholder('بدون کلاس')->help('هزینه‌ی نماینده از قیمت پایه‌ی همین کلاس و حجم محاسبه می‌شود.'),
             Field::relation('category_id', 'دسته', Category::class)->required()->default($record === null && Category::query()->count() === 1 ? Category::query()->value('id') : null), Field::gb('volume_bytes', 'حجم')->suffix('گیگابایت')->default(0)->showIf('type', 'volume', 'test', 'dedicated')->help('صفر یعنی نامحدود'),
             Field::number('days', 'مدت')->suffix('روز')->default(30)->showIf('type', ...$fixed)->help('صفر یعنی نامحدود'), Field::number('device_limit', 'محدودیت دستگاه همزمان')->default(0)->help('صفر یعنی بدون محدودیت. فقط در پنل‌هایی که پشتیبانی می‌کنند اعمال می‌شود.'),
             Field::money('price', 'قیمت')->default(0)->showIf('type', 'volume', 'time', 'unlimited', 'dedicated', 'test')->suffix('تومان'),
@@ -162,13 +164,24 @@ final class ProductResource extends Resource
 
     public function saving(array $data, ?Model $record): array
     {
-        if ($record === null && ($reseller = $this->ownReseller()) !== null) {
-            $data['owner_reseller_id'] = $reseller->id;
-            $data['cost'] = 0; // قیمت پایه را مدیر بعد از بررسی تعیین می‌کند
-        }
         $type = $data['type'] ?? $record?->getAttribute('type');
         if ($type === 'unlimited' || $type === 'time') {
             $data['volume_bytes'] = 0;
+        }
+        // نماینده فقط محصول خودش را می‌سازد/ویرایش می‌کند؛ هزینه‌اش همیشه از قیمت پایه‌ی کلاس او محاسبه می‌شود
+        $reseller = $this->ownReseller();
+        if ($reseller !== null && ($record === null || (int) $record->getAttribute('owner_reseller_id') === $reseller->id)) {
+            if ($record === null) {
+                $data['owner_reseller_id'] = $reseller->id;
+            }
+            $volume = (int) ($data['volume_bytes'] ?? $record?->getAttribute('volume_bytes') ?? 0);
+            $classId = array_key_exists('product_class_id', $data) ? $data['product_class_id'] : $record?->getAttribute('product_class_id');
+            $classId = $classId === null || $classId === '' ? null : (int) $classId;
+            $cost = $reseller->baseCost($volume, $classId);
+            if ($cost === null) {
+                throw new ShopException('برای ساخت محصول، کلاس و حجم (بیشتر از صفر) را انتخاب کنید. همچنین ادمین باید قیمت پایه‌ی آن کلاس را برای شما تعیین کرده باشد.');
+            }
+            $data['cost'] = $cost;
         }
         if (($data['sale_price'] ?? null) === 0) {
             $data['sale_price'] = null;
