@@ -105,6 +105,12 @@ abstract class Resource
         return true;
     }
 
+    /** امکان افزودن رکورد برای مدیر فعلی؛ بخش‌هایی که فقط برای برخی مدیران باز است آن را بازنویسی می‌کنند. */
+    public function canCreate(): bool
+    {
+        return static::creatable();
+    }
+
     public static function editable(): bool
     {
         return true;

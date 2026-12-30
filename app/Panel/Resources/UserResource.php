@@ -11,6 +11,7 @@ use App\Enums\ServiceStatus;
 use App\Enums\TxType;
 use App\Exceptions\ShopException;
 use App\Models\Admin;
+use App\Models\Bot;
 use App\Models\Product;
 use App\Models\Reseller;
 use App\Models\ResellerTier;
@@ -28,6 +29,7 @@ use App\Services\Resellers\ResellerService;
 use App\Services\WalletService;
 use App\Telegram\Support\Screen;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -78,6 +80,32 @@ final class UserResource extends Resource
         return false;
     }
 
+    /** نماینده می‌تواند مشتری جدید را برای ربات‌های خودش ثبت کند؛ مدیر اصلی همچنان نه. */
+    public function canCreate(): bool
+    {
+        $admin = $this->admin();
+
+        return $admin !== null && ($admin->bot_ids ?? []) !== [] && $admin->allowed('users.edit') && Reseller::query()->where('admin_id', $admin->id)->exists();
+    }
+
+    /** @param  array<string,mixed>  $data */
+    public function saving(array $data, ?Model $record): array
+    {
+        if ($record !== null) {
+            return $data;
+        }
+        $botId = (int) ($data['bot_id'] ?? 0);
+        $telegramId = (int) ($data['telegram_id'] ?? 0);
+        if ($botId === 0 || $telegramId === 0) {
+            throw new ShopException('ربات و آیدی عددی تلگرام الزامی است.');
+        }
+        if (User::query()->withTrashed()->where('bot_id', $botId)->where('telegram_id', $telegramId)->exists()) {
+            throw new ShopException('این آیدی در این ربات قبلاً ثبت شده است.');
+        }
+
+        return $data + ['locale' => (string) Bot::query()->whereKey($botId)->value('locale') ?: 'fa'];
+    }
+
     public function url(Model $record): string
     {
         return '/'.config('platform.panel_path').'/users/'.$record->getKey();
@@ -85,7 +113,10 @@ final class UserResource extends Resource
 
     public function fields(?Model $record): array
     {
+        $create = $record === null && $this->canCreate();
+
         return [
+            ...($create ? [$this->botField(), Field::number('telegram_id', 'آیدی عددی تلگرام')->required()->rules('max:9999999999')->help('آیدی عددی تلگرام مشتری در همین ربات.')] : []),
             Field::toggle('is_active', 'دسترسی به ربات')->default(true), Field::text('block_reason', 'دلیل مسدود شدن')->showIf('is_active', false)->rules('max:200'), Field::money('credit_limit', 'سقف خرید اعتباری')->default(0)->suffix('تومان')->help('کاربر تا این مبلغ می‌تواند موجودی منفی داشته باشد.'),
             Field::text('phone', 'شماره تلفن')->ltr()->rules('max:20'), Field::tags('tags', 'برچسب‌ها')->help('برای پیام همگانی هدفمند هم استفاده می‌شود.'), Field::textarea('note', 'یادداشت داخلی')->full()->rules('max:2000'),
         ];
@@ -119,6 +150,13 @@ final class UserResource extends Resource
         return [Filter::make('segment', 'گروه', self::segments(), fn ($q, string $v) => self::segment($q, $v)), $this->botFilter()];
     }
 
+    private static function adminOnly(Admin $by): void
+    {
+        if (Reseller::query()->where('admin_id', $by->id)->exists()) {
+            throw new ShopException('این کار فقط برای مدیر اصلی است.');
+        }
+    }
+
     /** @return array<string,string> */
     public static function segments(): array
     {
@@ -149,7 +187,26 @@ final class UserResource extends Resource
         return [
             Action::make('balance', 'تغییر موجودی', 'wallet', function (User $u, array $in, Admin $by): string {
                 $amount = (int) $in['amount'] * ($in['direction'] === 'down' ? -1 : 1);
-                app(WalletService::class)->apply($u, TxType::Adjust, $amount, trim((string) ($in['reason'] ?? '')) ?: 'تغییر توسط '.$by->name, 'adjust:'.Str::uuid(), null, ['admin' => $by->id]);
+                $reason = trim((string) ($in['reason'] ?? '')) ?: 'تغییر توسط '.$by->name;
+                $key = 'adjust:'.Str::uuid();
+                $wallet = app(WalletService::class);
+                $reseller = Reseller::query()->where('admin_id', $by->id)->first();
+                if ($reseller === null) {
+                    $wallet->apply($u, TxType::Adjust, $amount, $reason, $key, null, ['admin' => $by->id]);
+                } else {
+                    // افزایش موجودی مشتری از کیف پول نماینده کسر می‌شود و کاهش آن به کیف پول نماینده برمی‌گردد.
+                    // اگر هر کدام از دو طرف کافی نباشد، هیچ‌کدام ثبت نمی‌شود.
+                    DB::transaction(function () use ($u, $amount, $reason, $key, $by, $reseller, $wallet): void {
+                        $payer = User::query()->findOrFail($reseller->user_id);
+                        if ($amount > 0) {
+                            $wallet->apply($payer, TxType::TransferOut, -$amount, 'شارژ مشتری '.$u->displayName().': '.$reason, 'reseller:'.$key, $u, ['admin' => $by->id]);
+                            $wallet->apply($u, TxType::TransferIn, $amount, 'شارژ از کیف پول نماینده: '.$reason, $key, $payer, ['admin' => $by->id]);
+                        } else {
+                            $wallet->apply($u, TxType::TransferOut, $amount, 'کاهش موجودی مشتری توسط نماینده: '.$reason, $key, $payer, ['admin' => $by->id]);
+                            $wallet->apply($payer, TxType::TransferIn, -$amount, 'بازگشت از موجودی مشتری: '.$reason, 'reseller:'.$key, $u, ['admin' => $by->id]);
+                        }
+                    });
+                }
                 if (! empty($in['notify'])) {
                     app(Notifier::class)->user($u->loadMissing('bot'), fn (): Screen => Screen::make(bt($amount > 0 ? 'wallet.admin_added' : 'wallet.admin_taken', ['amount' => Fa::money(abs($amount)), 'reason' => (string) ($in['reason'] ?? '') ?: '—', 'balance' => Fa::money($u->balance)])));
                 }
@@ -170,12 +227,14 @@ final class UserResource extends Resource
 
                 return 'سفارش '.$order->code.' ثبت شد و سرویس برای کاربر فرستاده می‌شود.';
             })->fields(Field::relation('product_id', 'محصول', Product::class, 'name', fn ($q) => $q->active())->required(), Field::number('gb', 'حجم')->suffix('گیگ')->help('فقط برای پلن دلخواه'), Field::number('days', 'مدت')->suffix('روز')->help('فقط برای پلن دلخواه'))->permission('services.edit'),
-            Action::make('reseller', 'تبدیل به نماینده', 'handshake', function (User $u, array $in): string {
+            Action::make('reseller', 'تبدیل به نماینده', 'handshake', function (User $u, array $in, Admin $by): string {
+                self::adminOnly($by);
                 app(ResellerService::class)->create($u, ['tier_id' => $in['tier_id'] ?? null]);
 
                 return 'کاربر نماینده شد.';
             })->fields(Field::relation('tier_id', 'سطح', ResellerTier::class))->permission('resellers.edit')->visible(fn (User $u): bool => ! Reseller::query()->where('user_id', $u->id)->exists()),
-            Action::make('to_reseller', 'انتقال به نماینده', 'arrows-left-right', function (User $u, array $in): string {
+            Action::make('to_reseller', 'انتقال به نماینده', 'arrows-left-right', function (User $u, array $in, Admin $by): string {
+                self::adminOnly($by);
                 return app(ResellerService::class)->assignUser($u, Reseller::query()->findOrFail((int) $in['reseller_id']));
             })->fields(Field::relation('reseller_id', 'نماینده', Reseller::class, 'title')->required()->help('کاربر و سرویس‌هایش به ربات این نماینده می‌روند.'))->permission('resellers.edit')->bulk(),
             Action::make('reset_test', 'اجازه تست دوباره', 'flask', function (User $u): string {
