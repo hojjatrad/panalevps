@@ -18,7 +18,7 @@ class Reseller extends BaseModel
     use Auditable, HasActiveState, SoftDeletes;
 
     /** مقدار پیش‌فرض ستون‌ها؛ تا مدل تازه‌ساخته هم مثل ردیف دیتابیس رفتار کند. */
-    protected $attributes = ['billing' => 'prepaid', 'auto_tier' => true, 'can_have_bot' => true, 'can_have_sub' => false, 'is_active' => true];
+    protected $attributes = ['billing' => 'prepaid', 'auto_tier' => true, 'can_have_bot' => true, 'can_have_sub' => false, 'is_active' => true, 'mirror_catalog' => false, 'own_products_enabled' => true];
 
     protected function casts(): array
     {
@@ -32,6 +32,9 @@ class Reseller extends BaseModel
             'max_volume_bytes' => 'integer',
             'can_have_bot' => 'boolean',
             'can_have_sub' => 'boolean',
+            'markup_percent' => 'integer',
+            'mirror_catalog' => 'boolean',
+            'own_products_enabled' => 'boolean',
         ];
     }
 
@@ -119,6 +122,11 @@ class Reseller extends BaseModel
     /** آیا این نماینده اجازه دارد محصول ادمین با این شناسه را در ربات خودش بفروشد؟ */
     public function canSell(int $productId): bool
     {
+        // حالت آینه‌ای: کل محصول‌های ادمین (به‌جز دلخواه) مجاز هستند
+        if ($this->mirror_catalog) {
+            return Product::query()->whereKey($productId)->whereNull('owner_reseller_id')->where('type', '!=', 'custom')->exists();
+        }
+
         return in_array($productId, array_map('intval', $this->granted_product_ids ?? []), true);
     }
 }

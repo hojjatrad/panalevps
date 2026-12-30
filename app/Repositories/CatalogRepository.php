@@ -9,8 +9,8 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Reseller;
-use App\Models\ResellerOffer;
 use App\Models\Service;
+use App\Services\Resellers\ResellerOffers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -79,19 +79,17 @@ final class CatalogRepository
     /** @return Builder<Product> */
     private function products(int $botId, bool $forReseller): Builder
     {
-        // ربات نماینده فقط محصول‌های ادمینی را دارد که ادمین مجاز کرده و نماینده در ربات خودش فعال کرده، به‌علاوه محصول‌های خودش
+        // ربات نماینده: محصول‌های ادمینی که در این ربات قیمت دارند، به‌علاوه محصول‌های اختصاصی خودش (اگر ادمین روشن کرده باشد)
         $resellerId = Bot::query()->whereKey($botId)->value('reseller_id');
         $reseller = $resellerId !== null ? Reseller::query()->whereKey($resellerId)->first() : null;
-        $granted = array_map('intval', (array) ($reseller?->granted_product_ids ?? []));
-        // محصول خود نماینده فقط وقتی فروخته می‌شود که حداقل یکی از سرورهایش در سرورهای مجاز نماینده باشد
         $serverIds = array_map('intval', (array) ($reseller?->server_ids ?? []));
+        $adminIds = $reseller !== null ? app(ResellerOffers::class)->sellableIds($reseller, $botId) : [];
+        $ownOn = $reseller !== null && $reseller->own_products_enabled;
 
         return Product::query()->active()->forBot($botId)->when(! $forReseller, fn (Builder $q) => $q->where('audience', '!=', 'reseller'))
-            ->when($resellerId !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where(fn (Builder $own) => $own->where('owner_reseller_id', $resellerId)->whereHas('servers', fn (Builder $s) => $s->whereIn('servers.id', $serverIds)))->orWhere(fn (Builder $o) => $o
-                ->whereIn('id', ResellerOffer::query()->where('bot_id', $botId)->where('is_active', true)->select('product_id'))
-                ->whereIn('id', $granted)
-                // محصول بدون سرور مجاز برای این نماینده «غیرقابل فروش» است و در ربات دیده نمی‌شود
-                ->whereHas('servers', fn (Builder $s) => $s->whereIn('id', $serverIds)))))
+            ->when($reseller !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->when($ownOn, fn (Builder $own) => $own->orWhere(fn (Builder $o) => $o->where('owner_reseller_id', $resellerId)->whereHas('servers', fn (Builder $s) => $s->whereIn('servers.id', $serverIds))))
+                ->orWhereIn('id', $adminIds)))
             // نماینده می‌تواند محصولی را در ربات خودش پنهان کند
             ->whereDoesntHave('prices', fn (Builder $q) => $q->where('bot_id', $botId)->where('is_hidden', true));
     }
