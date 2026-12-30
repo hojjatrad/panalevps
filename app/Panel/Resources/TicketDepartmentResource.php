@@ -13,6 +13,11 @@ use Illuminate\Database\Eloquent\Model;
 
 final class TicketDepartmentResource extends Resource
 {
+    public static function hiddenFromBotAdmins(): bool
+    {
+        return true;
+    }
+
     public static function key(): string
     {
         return 'departments';

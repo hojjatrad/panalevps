@@ -14,6 +14,11 @@ use Illuminate\Support\Str;
 
 final class CannedReplyResource extends Resource
 {
+    public static function hiddenFromBotAdmins(): bool
+    {
+        return true;
+    }
+
     public static function key(): string
     {
         return 'canned-replies';

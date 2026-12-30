@@ -36,6 +36,6 @@ final class ResourceRegistry
     /** @return array<string, class-string<\App\Panel\Resource>> فقط بخش‌هایی که این مدیر اجازه دیدنشان را دارد */
     public function visibleTo(Admin $admin): array
     {
-        return array_filter($this->resources, fn (string $class): bool => $admin->allowed($class::permission().'.view') && (empty($admin->bot_ids) || $class::scoped()));
+        return array_filter($this->resources, fn (string $class): bool => $admin->allowed($class::permission().'.view') && (empty($admin->bot_ids) || ($class::scoped() && ! $class::hiddenFromBotAdmins())));
     }
 }
