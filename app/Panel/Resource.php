@@ -82,6 +82,12 @@ abstract class Resource
         return 'bot_id';
     }
 
+    /** اگر true باشد، فیلتر عمومی ربات‌های مدیر روی این Resource اعمال نمی‌شود و خود Resource محدودیت را تعیین می‌کند. */
+    public function bypassesBotScope(): bool
+    {
+        return false;
+    }
+
     /** موارد حساس (مدیران، کلید API و مانند آن) فقط از پنل وب مدیریت می‌شوند. */
     public static function inBot(): bool
     {

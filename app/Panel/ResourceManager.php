@@ -47,7 +47,7 @@ final class ResourceManager
             $query->withoutGlobalScope(SoftDeletingScope::class)->whereNotNull($query->qualifyColumn('deleted_at'));
         }
         $bots = $resource->admin()?->bot_ids;
-        if (! empty($bots)) {
+        if (! empty($bots) && ! $resource->bypassesBotScope()) {
             $query->whereIn($query->qualifyColumn($resource::botKey()), array_map('intval', $bots));
         }
         $resource->query($query);

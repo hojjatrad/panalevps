@@ -10,6 +10,7 @@ use App\Models\Bot;
 use App\Models\Product;
 use App\Models\Reseller;
 use App\Models\ResellerOffer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -61,14 +62,25 @@ final class ResellerOffers
         return $reseller->markup_percent !== null ? $this->withMarkup($cost, (int) $reseller->markup_percent) : null;
     }
 
-    /** محصول‌های ادمینی که این نماینده در ربات خودش می‌تواند بفروشد (بر اساس حالت آینه‌ای یا لیست مجاز). */
+    /** همه‌ی محصول‌های ادمینی که این نماینده مجاز به دیدن و قیمت‌گذاری آن‌هاست (بدون توجه به سرور و ربات). */
+    public function catalog(Reseller $reseller): Builder
+    {
+        return Product::query()->active()->whereNull('owner_reseller_id')->where('type', '!=', 'custom')
+            ->when(! $reseller->mirror_catalog, fn (Builder $q) => $q->whereIn('id', array_map('intval', (array) ($reseller->granted_product_ids ?? []))));
+    }
+
+    /** @return list<int> */
+    public function catalogIds(Reseller $reseller): array
+    {
+        return $this->catalog($reseller)->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    /** محصول‌های ادمینی که این نماینده در ربات خودش می‌تواند بفروشد؛ محصول بدون سرور مجاز غیرقابل فروش است. */
     public function candidates(Reseller $reseller, int $botId): Collection
     {
         $serverIds = array_map('intval', (array) ($reseller->server_ids ?? []));
 
-        return Product::query()->active()->forBot($botId)->whereNull('owner_reseller_id')->where('type', '!=', 'custom')
-            ->when(! $reseller->mirror_catalog, fn ($q) => $q->whereIn('id', array_map('intval', (array) ($reseller->granted_product_ids ?? []))))
-            // محصول بدون سرور مجاز برای این نماینده غیرقابل فروش است
+        return $this->catalog($reseller)->forBot($botId)
             ->whereHas('servers', fn ($s) => $s->whereIn('servers.id', $serverIds))
             ->orderBy('sort')->orderBy('id')->get();
     }

@@ -7,11 +7,13 @@ namespace App\Panel\Resources;
 use App\Core\Support\Fa;
 use App\Enums\ServiceStatus;
 use App\Exceptions\ShopException;
+use App\Models\Bot;
 use App\Models\Category;
 use App\Models\Inbound;
 use App\Models\Product;
 use App\Models\ProductClass;
 use App\Models\Reseller;
+use App\Models\ResellerOffer;
 use App\Models\Server;
 use App\Models\Service;
 use App\Panel\Action;
@@ -20,6 +22,7 @@ use App\Panel\Field;
 use App\Panel\Filter;
 use App\Panel\Resource;
 use App\Services\Notify\Notifier;
+use App\Services\Resellers\ResellerOffers;
 use App\Services\Vpn\InboundService;
 use App\Telegram\Support\Screen;
 use Illuminate\Database\Eloquent\Builder;
@@ -77,8 +80,11 @@ final class ProductResource extends Resource
     {
         $query->withCount('servers');
         if (($reseller = $this->ownReseller()) !== null) {
-            // اگر ادمین ساخت محصول اختصاصی را برای این نماینده بسته باشد، فهرستی هم نمی‌بیند
-            $query->where('owner_reseller_id', $reseller->id)->when(! $reseller->own_products_enabled, fn (Builder $q) => $q->whereRaw('0 = 1'));
+            // نماینده: محصول‌های اختصاصی خودش (اگر ادمین روشن کرده) و همه‌ی محصول‌های ادمین که برایش مجاز است
+            $ids = app(ResellerOffers::class)->catalogIds($reseller);
+            $query->where(fn (Builder $w) => $w
+                ->when($reseller->own_products_enabled, fn (Builder $o) => $o->where('owner_reseller_id', $reseller->id))
+                ->orWhereIn('id', $ids));
         }
     }
 
@@ -91,6 +97,44 @@ final class ProductResource extends Resource
         $ids = array_map('intval', (array) (Reseller::query()->find($product->owner_reseller_id)?->server_ids ?? []));
 
         return $ids !== [] && $product->servers()->whereIn('servers.id', $ids)->exists();
+    }
+
+    private function isAdminProductForReseller(Product $product): bool
+    {
+        return $product->owner_reseller_id === null && $this->ownReseller() !== null;
+    }
+
+    /** @return array<int, string> ربات‌های این نماینده برای انتخاب در عملیات */
+    private function resellerBotOptions(): array
+    {
+        $reseller = $this->ownReseller();
+        if ($reseller === null) {
+            return [];
+        }
+
+        return Bot::query()->where('reseller_id', $reseller->id)->orderBy('id')->get()->mapWithKeys(fn (Bot $b): array => [$b->id => '@'.$b->username])->all();
+    }
+
+    /** وضعیت فروش برای نمایش در فهرست؛ برای محصول ادمین، قیمت نماینده در هر ربات. */
+    private function sellLabel(Product $product): string
+    {
+        $reseller = $this->ownReseller();
+        if ($product->owner_reseller_id !== null || $reseller === null) {
+            return $this->sellable($product) ? 'قابل فروش' : 'غیرقابل فروش (بدون سرور مجاز)';
+        }
+        $serverIds = array_map('intval', (array) ($reseller->server_ids ?? []));
+        if ($serverIds === [] || ! $product->servers()->whereIn('servers.id', $serverIds)->exists()) {
+            return 'غیرقابل فروش (بدون سرور مجاز)';
+        }
+        $resolver = app(ResellerOffers::class);
+        $offers = ResellerOffer::query()->where('product_id', $product->id)->get()->keyBy('bot_id');
+        $parts = Bot::query()->where('reseller_id', $reseller->id)->orderBy('id')->get()->map(function (Bot $b) use ($resolver, $reseller, $offers, $product): string {
+            $price = $resolver->priceFor($reseller, $offers->get($b->id), $product);
+
+            return '@'.$b->username.': '.($price === null ? 'بدون قیمت' : Fa::money($price));
+        })->all();
+
+        return $parts === [] ? 'ربات ندارید' : implode(' · ', $parts);
     }
 
     private function ownReseller(): ?Reseller
@@ -180,6 +224,9 @@ final class ProductResource extends Resource
 
     public function saving(array $data, ?Model $record): array
     {
+        if (($reseller = $this->ownReseller()) !== null && $record !== null && (int) $record->getAttribute('owner_reseller_id') !== $reseller->id) {
+            throw new ShopException('این محصول از ادمین است و قابل ویرایش نیست. قیمت فروش خودتان را از عملیات «قیمت فروش من» ثبت کنید.');
+        }
         $type = $data['type'] ?? $record?->getAttribute('type');
         if ($type === 'unlimited' || $type === 'time') {
             $data['volume_bytes'] = 0;
@@ -253,7 +300,7 @@ final class ProductResource extends Resource
         return [
             Column::text('name', 'نام')->sortable(), Column::badge('type', 'نوع', array_map(fn (string $l): array => [$l, 'orange'], Product::TYPES))->secondary(), Column::text('category', 'دسته')->value(fn (Product $p): ?string => $p->category?->name),
             Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)),
-            Column::text('sellable', 'وضعیت فروش')->value(fn (Product $p): string => $this->sellable($p) ? 'قابل فروش' : 'غیرقابل فروش (بدون سرور مجاز)')->secondary(), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
+            Column::text('sellable', 'وضعیت فروش')->value(fn (Product $p): string => $this->sellLabel($p))->secondary(), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
             Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), Column::number('sold_count', 'فروش')->sortable()->secondary(), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
         ];
     }
@@ -268,9 +315,54 @@ final class ProductResource extends Resource
         return [Filter::make('category_id', 'دسته', fn (): array => Category::query()->limit(300)->pluck('name', 'id')->all()), Filter::make('type', 'نوع', Product::TYPES), Filter::make('server', 'سرور', fn (): array => Server::query()->limit(300)->pluck('name', 'id')->all(), fn ($q, string $v) => $q->whereHas('servers', fn ($s) => $s->where('servers.id', $v))), $this->botFilter()];
     }
 
+    /** نماینده: محدودیت ربات روی محصول‌ها را خود ProductResource (مالکیت و کاتالوگ مجاز) اعمال می‌کند؛ محصول ادمین bot_id ندارد. */
+    public function bypassesBotScope(): bool
+    {
+        return $this->ownReseller() !== null;
+    }
+
+    /** نماینده محصول ادمین را نمی‌تواند حذف کند. */
+    public function trash(Model $record): void
+    {
+        if (($reseller = $this->ownReseller()) !== null && (int) $record->getAttribute('owner_reseller_id') !== $reseller->id) {
+            throw new ShopException('محصول ادمین را نمی‌توانید حذف کنید.');
+        }
+        parent::trash($record);
+    }
+
     public function actions(): array
     {
         return [
+            Action::make('myprice', 'قیمت فروش من', 'tag', function (Product $p, array $in): string {
+                $reseller = $this->ownReseller() ?? throw new ShopException('فقط نماینده می‌تواند قیمت فروش تعیین کند.');
+                $bot = Bot::query()->where('reseller_id', $reseller->id)->find((int) $in['bot_id']) ?? throw new ShopException('ربات نامعتبر است.');
+                $resolver = app(ResellerOffers::class);
+                if (($in['percent'] ?? '') !== '' && $in['percent'] !== null) {
+                    $resolver->setPercent($reseller, $bot, $p, (int) $in['percent']);
+
+                    return 'درصد سود ثبت شد.';
+                }
+                if (! empty($in['price'])) {
+                    $resolver->setPrice($reseller, $bot, $p, (int) $in['price']);
+
+                    return 'قیمت فروش ثبت شد.';
+                }
+
+                throw new ShopException('درصد سود یا قیمت فروش را وارد کنید.');
+            })->visible(fn (Product $p): bool => $this->isAdminProductForReseller($p))
+                ->fields(
+                    Field::select('bot_id', 'ربات', $this->resellerBotOptions())->required(),
+                    Field::decimal('percent', 'درصد سود نسبت به هزینه')->rules('min:0|max:1000')->help('مثلاً ۱۵ یعنی ۱۵٪ بالاتر از هزینه‌ی پایه. اگر این را وارد کنید، قیمت ثابت نادیده گرفته می‌شود.'),
+                    Field::money('price', 'یا قیمت ثابت')->suffix('تومان')->help('به تومان؛ نمی‌تواند کمتر از هزینه‌ی پایه باشد.'),
+                ),
+            Action::make('myswitch', 'روشن/خاموش در ربات', 'power', function (Product $p, array $in): string {
+                $reseller = $this->ownReseller() ?? throw new ShopException('فقط نماینده می‌تواند این کار را کند.');
+                $bot = Bot::query()->where('reseller_id', $reseller->id)->find((int) $in['bot_id']) ?? throw new ShopException('ربات نامعتبر است.');
+                $offer = app(ResellerOffers::class)->toggle($reseller, $bot, $p);
+
+                return $offer->is_active ? 'در ربات روشن شد.' : 'در ربات خاموش شد.';
+            })->visible(fn (Product $p): bool => $this->isAdminProductForReseller($p))
+                ->fields(Field::select('bot_id', 'ربات', $this->resellerBotOptions())->required()),
             Action::make('price', 'تغییر قیمت', 'currency-circle-dollar', function (Product $p, array $in): string {
                 $factor = 1 + ((float) $in['percent'] * ($in['direction'] === 'down' ? -1 : 1)) / 100;
                 $round = max(1, (int) ($in['round'] ?? 1000));
