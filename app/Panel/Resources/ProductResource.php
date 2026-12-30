@@ -315,6 +315,12 @@ final class ProductResource extends Resource
         return [Filter::make('category_id', 'دسته', fn (): array => Category::query()->limit(300)->pluck('name', 'id')->all()), Filter::make('type', 'نوع', Product::TYPES), Filter::make('server', 'سرور', fn (): array => Server::query()->limit(300)->pluck('name', 'id')->all(), fn ($q, string $v) => $q->whereHas('servers', fn ($s) => $s->where('servers.id', $v))), $this->botFilter()];
     }
 
+    /** نماینده: محدودیت ربات روی محصول‌ها را خود ProductResource (مالکیت و کاتالوگ مجاز) اعمال می‌کند؛ محصول ادمین bot_id ندارد. */
+    public function bypassesBotScope(): bool
+    {
+        return $this->ownReseller() !== null;
+    }
+
     /** نماینده محصول ادمین را نمی‌تواند حذف کند. */
     public function trash(Model $record): void
     {
