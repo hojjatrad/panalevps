@@ -110,6 +110,34 @@ final class Guide
         ];
     }
 
+    /**
+     * فقط راهنمای بخش‌هایی که در منوی همین مدیر دیده می‌شود (مثلاً نماینده بخش «محتوای ربات» را نمی‌بیند).
+     *
+     * @return array<string, array<string,mixed>>
+     */
+    public static function forAdmin(Admin $admin): array
+    {
+        $keys = ['help' => true];
+        foreach (app(Navigation::class)->for($admin) as $group) {
+            foreach ($group['items'] as $item) {
+                $keys[$item['key']] = true;
+            }
+        }
+
+        return array_intersect_key(self::sections(), $keys);
+    }
+
+    /** @return array<string, array{title:string, summary:string, group:string}> */
+    public static function briefFor(Admin $admin): array
+    {
+        $out = [];
+        foreach (self::forAdmin($admin) as $key => $s) {
+            $out[$key] = ['title' => $s['title'], 'summary' => $s['summary'], 'group' => $s['group']];
+        }
+
+        return $out;
+    }
+
     /** خلاصه برای تور و دکمه‌ی «راهنمای این بخش» */
     /** @return array<string, array{title:string, summary:string, group:string}> */
     public static function brief(): array

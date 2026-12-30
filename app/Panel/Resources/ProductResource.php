@@ -80,11 +80,8 @@ final class ProductResource extends Resource
     {
         $query->withCount('servers');
         if (($reseller = $this->ownReseller()) !== null) {
-            // نماینده: محصول‌های اختصاصی خودش (اگر ادمین روشن کرده) و همه‌ی محصول‌های ادمین که برایش مجاز است
-            $ids = app(ResellerOffers::class)->catalogIds($reseller);
-            $query->where(fn (Builder $w) => $w
-                ->when($reseller->own_products_enabled, fn (Builder $o) => $o->where('owner_reseller_id', $reseller->id))
-                ->orWhereIn('id', $ids));
+            // نماینده فقط محصول‌های خودش را می‌بیند؛ محصول ادمین در فهرست او نمایش داده نمی‌شود
+            $query->where('owner_reseller_id', $reseller->id);
         }
     }
 
@@ -102,6 +99,26 @@ final class ProductResource extends Resource
     private function isAdminProductForReseller(Product $product): bool
     {
         return $product->owner_reseller_id === null && $this->ownReseller() !== null;
+    }
+
+    private function denyAdminProduct(Product $product): void
+    {
+        if ($this->isAdminProductForReseller($product)) {
+            throw new ShopException('این محصول از ادمین است و فقط قیمت فروش خودتان را می‌توانید تعیین کنید.');
+        }
+    }
+
+    public function duplicableRecord(Model $record): bool
+    {
+        return ! ($record instanceof Product && $this->isAdminProductForReseller($record));
+    }
+
+    public function toggle(Model $record, bool $active): void
+    {
+        if ($record instanceof Product) {
+            $this->denyAdminProduct($record);
+        }
+        parent::toggle($record, $active);
     }
 
     /** @return array<int, string> ربات‌های این نماینده برای انتخاب در عملیات */
@@ -149,6 +166,9 @@ final class ProductResource extends Resource
 
     public function fields(?Model $record): array
     {
+        if ($record instanceof Product && $this->isAdminProductForReseller($record)) {
+            return []; // محصول ادمین برای نماینده فقط از طریق «قیمت فروش من» و روشن/خاموش تغییر می‌کند
+        }
         $fields = $this->allFields($record);
         if ($this->ownReseller() === null) {
             return $fields;
@@ -301,7 +321,7 @@ final class ProductResource extends Resource
             Column::text('name', 'نام')->sortable(), Column::badge('type', 'نوع', array_map(fn (string $l): array => [$l, 'orange'], Product::TYPES))->secondary(), Column::text('category', 'دسته')->value(fn (Product $p): ?string => $p->category?->name),
             Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)),
             Column::text('sellable', 'وضعیت فروش')->value(fn (Product $p): string => $this->sellLabel($p))->secondary(), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
-            Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), Column::number('sold_count', 'فروش')->sortable()->secondary(), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
+            Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), ...($this->ownReseller() === null ? [Column::number('sold_count', 'فروش')->sortable()->secondary()] : []), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
         ];
     }
 
@@ -364,14 +384,16 @@ final class ProductResource extends Resource
             })->visible(fn (Product $p): bool => $this->isAdminProductForReseller($p))
                 ->fields(Field::select('bot_id', 'ربات', $this->resellerBotOptions())->required()),
             Action::make('price', 'تغییر قیمت', 'currency-circle-dollar', function (Product $p, array $in): string {
+                $this->denyAdminProduct($p);
                 $factor = 1 + ((float) $in['percent'] * ($in['direction'] === 'down' ? -1 : 1)) / 100;
                 $round = max(1, (int) ($in['round'] ?? 1000));
                 $new = fn (?int $v): ?int => $v === null ? null : max(0, (int) (round($v * $factor / $round) * $round));
                 $p->update(['price' => $new($p->price), 'sale_price' => $new($p->sale_price), ...($p->type === 'custom' ? ['custom' => [...($p->custom ?? []), 'gb_price' => $new((int) ($p->custom['gb_price'] ?? 0)), 'day_price' => $new((int) ($p->custom['day_price'] ?? 0))]] : [])]);
 
                 return 'قیمت تغییر کرد.';
-            })->fields(Field::select('direction', 'جهت', ['up' => 'افزایش', 'down' => 'کاهش'])->required()->default('up'), Field::decimal('percent', 'درصد')->required()->rules('max:90'), Field::number('round', 'گرد کردن به')->default(1000)->suffix('تومان'))->bulk(true),
+            })->visible(fn (Product $p): bool => ! $this->isAdminProductForReseller($p))->fields(Field::select('direction', 'جهت', ['up' => 'افزایش', 'down' => 'کاهش'])->required()->default('up'), Field::decimal('percent', 'درصد')->required()->rules('max:90'), Field::number('round', 'گرد کردن به')->default(1000)->suffix('تومان'))->bulk(true),
             Action::make('plan', 'انتخاب پلن از سرور', 'list-checks', function (Product $p, array $in): string {
+                $this->denyAdminProduct($p);
                 $byServer = [];
                 foreach ((array) ($in['plans'] ?? []) as $key) {
                     [$serverId, $remote] = array_pad(explode(':', (string) $key, 2), 2, '');
@@ -386,12 +408,13 @@ final class ProductResource extends Resource
                 $p->servers()->sync($sync);
 
                 return $sync === [] ? 'اتصال محصول به سرورها برداشته شد.' : 'محصول روی پلن‌های انتخابی ساخته می‌شود.';
-            })->fields(Field::multi('plans', 'پلن‌های سرور', fn (): array => $this->plansOptions())->required())->confirm('سرورهای قبلی این محصول با انتخاب جدید جایگزین می‌شوند. ادامه می‌دهید؟'),
+            })->visible(fn (Product $p): bool => ! $this->isAdminProductForReseller($p))->fields(Field::multi('plans', 'پلن‌های سرور', fn (): array => $this->plansOptions())->required())->confirm('سرورهای قبلی این محصول با انتخاب جدید جایگزین می‌شوند. ادامه می‌دهید؟'),
             Action::make('attach', 'وصل کردن به سرور', 'hard-drives', function (Product $p, array $in): string {
+                $this->denyAdminProduct($p);
                 $p->servers()->syncWithoutDetaching([(int) $in['server_id']]);
 
                 return 'سرور وصل شد.';
-            })->fields(Field::relation('server_id', 'سرور', Server::class)->required())->bulk(true),
+            })->visible(fn (Product $p): bool => ! $this->isAdminProductForReseller($p))->fields(Field::relation('server_id', 'سرور', Server::class)->required())->bulk(true),
         ];
     }
 

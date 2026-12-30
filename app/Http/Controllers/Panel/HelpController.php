@@ -14,7 +14,8 @@ final class HelpController extends Controller
 {
     public function index(Request $request): Response
     {
-        $sections = Guide::sections();
+        $admin = $request->user('admin');
+        $sections = $admin instanceof \App\Models\Admin ? Guide::forAdmin($admin) : Guide::sections();
         $start = (string) $request->query('s', 'help');
 
         return Inertia::render('Help/Index', [

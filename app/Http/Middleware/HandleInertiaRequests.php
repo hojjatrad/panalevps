@@ -26,7 +26,7 @@ final class HandleInertiaRequests extends Middleware
             'auth' => fn (): ?array => $admin instanceof Admin ? ['id' => $admin->id, 'name' => $admin->name, 'role' => $admin->role?->name, 'super' => $admin->isSuper(), 'limited' => ! empty($admin->bot_ids), 'theme' => $admin->preferences['theme'] ?? 'auto', 'sidebar' => $admin->preferences['sidebar'] ?? true] : null,
             'nav' => fn (): array => $admin instanceof Admin ? app(Navigation::class)->for($admin) : [],
             // خلاصه‌ی راهنما برای تور آموزشی و دکمه‌ی «راهنمای این بخش»
-            'guide' => fn (): array => $admin instanceof Admin ? Guide::brief() : [],
+            'guide' => fn (): array => $admin instanceof Admin ? Guide::briefFor($admin) : [],
             'badges' => fn (): array => $admin instanceof Admin ? app(Navigation::class)->badges($admin) : [],
             // کلید API و رمز وب‌هوک فقط همین یک بار نمایش داده می‌شوند
             'flash' => fn (): array => array_filter(['message' => $request->session()->get('message'), 'error' => $request->session()->get('error'), 'result' => $request->session()->get('result'), 'copy' => $request->session()->get('copy'), 'dependency' => $request->session()->get('dependency')]),

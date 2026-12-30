@@ -31,7 +31,7 @@ final class ResourceManager
     public function open(string $key, Admin $admin, string $ability = 'view'): Resource
     {
         $resource = $this->registry->make($key)->as($admin);
-        if (! $admin->allowed($resource::permission().'.'.$ability) || (! empty($admin->bot_ids) && ! $resource::scoped())) {
+        if (! $admin->allowed($resource::permission().'.'.$ability) || (! empty($admin->bot_ids) && (! $resource::scoped() || $resource::hiddenFromBotAdmins()))) {
             throw new AuthorizationException('به این بخش دسترسی ندارید.');
         }
 
@@ -354,6 +354,9 @@ final class ResourceManager
             throw new ShopException('این مورد قابل کپی نیست.');
         }
         $original = $this->find($resource, $id);
+        if (! $resource->duplicableRecord($original)) {
+            throw new ShopException('این مورد قابل کپی نیست.');
+        }
 
         return DB::transaction(function () use ($resource, $original): Model {
             // شمارنده‌هایی مثل products_count فقط در کوئری ساخته می‌شوند و ستون جدول نیستند
@@ -476,7 +479,7 @@ final class ResourceManager
 
     public function authorize(Resource $resource, string $ability): void
     {
-        if (! $resource->admin()?->allowed($resource::permission().'.'.$ability)) {
+        if (! $resource->admin()?->allowed($resource::permission().'.'.$ability) || ($resource::hiddenFromBotAdmins() && ! empty($resource->admin()?->bot_ids))) {
             throw new AuthorizationException('اجازه این کار را ندارید.');
         }
     }
@@ -489,7 +492,7 @@ final class ResourceManager
         return [
             'key' => $resource::key(), 'label' => $resource::label(), 'plural' => $resource::plural(), 'icon' => $resource::icon(), 'color' => $resource::color(), 'help' => $resource::help(), 'links' => $resource::links(),
             'can' => ['create' => $resource->canCreate() && $can('edit') && ($resource::botKey() !== 'id' || ($resource->admin()->bot_ids ?? []) === []), 'edit' => $resource::editable() && $can('edit'), 'toggle' => $resource::toggleable() && $can('edit'), 'delete' => $resource::deletable() && $can('delete'), 'destroy' => $resource->admin()?->isSuper() ?? false, 'duplicate' => $resource::duplicable() && $can('edit'), 'sort' => $resource::sortable() && $can('edit'), 'trash' => $resource::trashable() && $can('delete'), 'history' => $resource::auditable(), 'import' => $resource::creatable() && $can('edit')],
-            'columns' => array_map(fn (Column $c): array => $c->toArray(), $resource->columns()), 'filters' => array_map(fn (Filter $f): array => $f->toArray(), $resource->filters()),
+            'columns' => array_map(fn (Column $c): array => $c->toArray(), $resource->columns()), 'iconActions' => $resource::iconActions(), 'filters' => array_map(fn (Filter $f): array => $f->toArray(), $resource->filters()),
             'actions' => array_values(array_map(fn (Action $a): array => [...$a->toArray(), 'bulk' => $a->isBulk()], array_filter($resource->actions(), fn (Action $a): bool => $this->can($resource, $a)))),
         ];
     }
