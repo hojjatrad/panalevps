@@ -1,6 +1,6 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3'
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import Dialogs from '../components/Dialogs.vue'
 import Dropdown from '../components/Dropdown.vue'
 import Icon from '../components/Icon.vue'
@@ -14,6 +14,9 @@ const app = computed(() => page.props.app)
 const auth = computed(() => page.props.auth)
 const wide = ref((localStorage.getItem('sidebar') ?? '1') === '1')
 const drawer = ref(false)
+// وقتی منوی کناری باز است صفحه پشت آن نباید با اسکرول جابه‌جا شود
+watch(drawer, (open) => { document.documentElement.style.overflow = open ? 'hidden' : '' })
+const escape = (event) => event.key === 'Escape' && (drawer.value = false)
 const path = computed(() => page.url.split('?')[0].replace(/\/$/, ''))
 const active = (item) => (item.key === 'home' ? path.value === app.value.base : path.value === item.url || path.value.startsWith(`${item.url}/`) || (item.key === 'users' && path.value.startsWith(`${app.value.base}/users`)) || (item.key === 'servers' && path.value.startsWith(`${app.value.base}/servers`)))
 const badge = (item) => page.props.badges?.[item.badge] ?? 0
@@ -30,9 +33,10 @@ onMounted(() => {
     // شمارنده‌های منو بدون رفرش صفحه تازه می‌مانند
     timer = setInterval(() => document.visibilityState === 'visible' && router.reload({ only: ['badges'], async: true, showProgress: false }), 45000)
     stop = router.on('navigate', () => (drawer.value = false))
+    addEventListener('keydown', escape)
     'serviceWorker' in navigator && navigator.serviceWorker.register('/sw.js').catch(() => {})
 })
-onBeforeUnmount(() => { clearInterval(timer); stop?.() })
+onBeforeUnmount(() => { clearInterval(timer); stop?.(); removeEventListener('keydown', escape); document.documentElement.style.overflow = '' })
 </script>
 
 <template>
@@ -40,16 +44,16 @@ onBeforeUnmount(() => { clearInterval(timer); stop?.() })
         <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:z-[99] focus:m-3 focus:rounded-lg focus:bg-surface focus:p-3">پرش به محتوا</a>
         <Transition name="fade"><div v-if="drawer" class="fixed inset-0 z-40 bg-black/45 md:hidden" @click="drawer = false" /></Transition>
 
-        <aside class="fixed inset-y-0 start-0 z-40 flex w-[270px] flex-col border-e bg-surface transition-[width,transform] duration-200 md:sticky md:top-0 md:h-dvh md:translate-x-0" :class="[drawer ? 'translate-x-0' : 'translate-x-full', wide ? 'md:w-[256px]' : 'md:w-[72px]']">
+        <aside class="fixed inset-y-0 start-0 z-40 flex h-dvh w-[270px] max-w-[85vw] flex-col border-e bg-surface transition-[width,transform,visibility] duration-200 md:sticky md:top-0 md:translate-x-0" :class="[drawer ? 'translate-x-0 max-md:visible' : 'translate-x-full max-md:invisible', wide ? 'md:w-[256px]' : 'md:w-[72px]']">
             <div class="flex h-16 shrink-0 items-center gap-3 px-4">
                 <img v-if="app.logo" :src="app.logo" alt="" class="size-10 rounded-xl object-cover"><span v-else class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-white"><Icon name="shield-check" size="24" /></span>
                 <b class="grow truncate text-[15px]" :class="wide ? '' : 'md:hidden'">{{ app.brand }}</b>
                 <button type="button" class="btn btn-ghost btn-icon md:hidden" aria-label="بستن منو" @click="drawer = false"><Icon name="x" /></button>
             </div>
-            <nav class="grow overflow-y-auto px-3 pb-6" aria-label="منوی اصلی">
+            <nav class="grow overflow-y-auto overscroll-contain px-3 pb-6" aria-label="منوی اصلی">
                 <div v-for="group in page.props.nav" :key="group.label" class="mt-3 first:mt-0">
                     <p v-if="group.label" class="mb-1 px-3 text-[11.5px] font-bold text-faint" :class="wide ? '' : 'md:hidden'">{{ group.label }}</p>
-                    <Link v-for="item in group.items" :key="item.key" :href="item.url" :data-tour="item.key" prefetch :title="wide ? undefined : item.label" class="relative flex items-center gap-3 rounded-xl px-3 py-[7px] transition-colors" :class="[`c-${item.color}`, active(item) ? 'bg-[color-mix(in_oklab,var(--c)_12%,var(--surface))] font-bold' : 'text-soft hover:bg-raised hover:text-ink', wide ? '' : 'md:justify-center md:px-0']" :aria-current="active(item) ? 'page' : undefined">
+                    <Link v-for="item in group.items" :key="item.key" :href="item.url" :data-tour="item.key" prefetch @click="drawer = false" :title="wide ? undefined : item.label" class="relative flex items-center gap-3 rounded-xl px-3 py-[7px] transition-colors" :class="[`c-${item.color}`, active(item) ? 'bg-[color-mix(in_oklab,var(--c)_12%,var(--surface))] font-bold' : 'text-soft hover:bg-raised hover:text-ink', wide ? '' : 'md:justify-center md:px-0']" :aria-current="active(item) ? 'page' : undefined">
                         <Icon :name="item.icon" size="21" class="text-(--c)" /><span class="grow truncate" :class="wide ? '' : 'md:hidden'">{{ item.label }}</span>
                         <span v-if="badge(item)" class="grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white" :class="wide ? '' : 'md:absolute md:end-1 md:top-0.5'">{{ fa(badge(item)) }}</span>
                     </Link>
