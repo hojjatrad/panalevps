@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Panel\Resources;
 
 use App\Core\Support\Fa;
+use App\Enums\OrderStatus;
+use App\Enums\OrderType;
 use App\Enums\ServiceStatus;
 use App\Exceptions\ShopException;
 use App\Models\Bot;
@@ -80,8 +82,13 @@ final class ProductResource extends Resource
     {
         $query->withCount('servers');
         if (($reseller = $this->ownReseller()) !== null) {
-            // نماینده فقط محصول‌های خودش را می‌بیند؛ محصول ادمین در فهرست او نمایش داده نمی‌شود
-            $query->where('owner_reseller_id', $reseller->id);
+            // محصول‌های خودش + محصول‌های ادمینی که برای این نماینده مجاز‌اند (کاتالوگ کامل یا انتخابی)
+            $ids = app(ResellerOffers::class)->catalogIds($reseller);
+            $botIds = Bot::query()->where('reseller_id', $reseller->id)->pluck('id')->all();
+            $query->where(fn (Builder $w) => $w->where('owner_reseller_id', $reseller->id)
+                ->orWhere(fn (Builder $a) => $a->whereNull('owner_reseller_id')->whereIn('id', $ids)))
+                // فروش فقط از ربات‌های خود نماینده شمرده می‌شود
+                ->withCount(['orders as my_sold_count' => fn (Builder $o) => $o->where('type', OrderType::New)->where('status', OrderStatus::Completed)->whereIn('bot_id', $botIds)]);
         }
     }
 
@@ -110,7 +117,35 @@ final class ProductResource extends Resource
 
     public function duplicableRecord(Model $record): bool
     {
-        return ! ($record instanceof Product && $this->isAdminProductForReseller($record));
+        if ($record instanceof Product && $this->isAdminProductForReseller($record)) {
+            return false;
+        }
+
+        return $this->canCreate();
+    }
+
+    /** وقتی کاتالوگ ادمین برای نماینده روشن است، ساخت محصول غیرفعال است؛ فقط محصول‌های ادمین قیمت‌گذاری می‌شوند. */
+    public function canCreate(): bool
+    {
+        $reseller = $this->ownReseller();
+        if ($reseller === null) {
+            return parent::canCreate();
+        }
+
+        return ! $reseller->mirror_catalog && $reseller->own_products_enabled;
+    }
+
+    /** قیمت نمایش‌داده‌شده در فهرست؛ برای محصول ادمین، قیمت پایه‌ی همان نماینده. */
+    private function listPrice(Product $p): int
+    {
+        if ($p->type === 'custom') {
+            return (int) ($p->custom['gb_price'] ?? 0);
+        }
+        if (($reseller = $this->ownReseller()) !== null && $p->owner_reseller_id === null) {
+            return app(ResellerOffers::class)->cost($reseller, $p) ?? (int) $p->price;
+        }
+
+        return $p->onSale() ? (int) $p->sale_price : $p->price;
     }
 
     public function toggle(Model $record, bool $active): void
@@ -320,8 +355,8 @@ final class ProductResource extends Resource
         return [
             Column::text('name', 'نام')->sortable(), Column::badge('type', 'نوع', array_map(fn (string $l): array => [$l, 'orange'], Product::TYPES))->secondary(), Column::text('category', 'دسته')->value(fn (Product $p): ?string => $p->category?->name),
             Column::text('spec', 'مشخصات')->value(fn (Product $p): string => $p->type === 'custom' ? 'دلخواه' : Fa::volume($p->volume_bytes).' • '.Fa::days($p->days)),
-            Column::text('sellable', 'وضعیت فروش')->value(fn (Product $p): string => $this->sellLabel($p))->secondary(), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $p->type === 'custom' ? (int) ($p->custom['gb_price'] ?? 0) : ($p->onSale() ? (int) $p->sale_price : $p->price)),
-            Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), ...($this->ownReseller() === null ? [Column::number('sold_count', 'فروش')->sortable()->secondary()] : []), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
+            Column::text('sellable', 'وضعیت فروش')->value(fn (Product $p): string => $this->sellLabel($p))->secondary(), Column::money('price', 'قیمت')->sortable()->value(fn (Product $p): int => $this->listPrice($p)),
+            Column::badge('servers_count', 'سرور', ['0' => ['بدون سرور', 'rose']])->value(fn (Product $p): string => (string) $p->servers_count), ...($this->ownReseller() === null ? [Column::number('sold_count', 'فروش')->sortable()->secondary()] : [Column::number('my_sold_count', 'فروش من')->value(fn (Product $p): int => (int) $p->my_sold_count)->secondary()]), Column::text('stock', 'موجودی')->value(fn (Product $p): string => $p->stock === null ? '∞' : Fa::digits($p->stock))->secondary(), $this->botColumn(),
         ];
     }
 
@@ -373,7 +408,7 @@ final class ProductResource extends Resource
                 ->fields(
                     Field::select('bot_id', 'ربات', $this->resellerBotOptions())->required(),
                     Field::decimal('percent', 'درصد سود نسبت به هزینه')->rules('min:0|max:1000')->help('مثلاً ۱۵ یعنی ۱۵٪ بالاتر از هزینه‌ی پایه. اگر این را وارد کنید، قیمت ثابت نادیده گرفته می‌شود.'),
-                    Field::money('price', 'یا قیمت ثابت')->suffix('تومان')->help('به تومان؛ نمی‌تواند کمتر از هزینه‌ی پایه باشد.'),
+                    Field::money('price', 'یا قیمت ثابت')->suffix('تومان')->help('به تومان؛ باید بالاتر از هزینه‌ی پایه باشد.'),
                 ),
             Action::make('myswitch', 'روشن/خاموش در ربات', 'power', function (Product $p, array $in): string {
                 $reseller = $this->ownReseller() ?? throw new ShopException('فقط نماینده می‌تواند این کار را کند.');

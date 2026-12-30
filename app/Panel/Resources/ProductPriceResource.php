@@ -35,6 +35,11 @@ final class ProductPriceResource extends Resource
         return 'قیمت ویژه ربات و نماینده';
     }
 
+    public static function hiddenFromBotAdmins(): bool
+    {
+        return true;
+    }
+
     public static function permission(): string
     {
         return 'discounts';

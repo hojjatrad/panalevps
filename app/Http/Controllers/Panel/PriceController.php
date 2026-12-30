@@ -20,6 +20,7 @@ final class PriceController extends Controller
     public function show(Request $request, PricingService $pricing): Response
     {
         $this->need('discounts.view');
+        abort_if($this->admin()->isReseller(), 403);
         $bots = $this->bots();
         $bot = Bot::query()->find($request->integer('bot') ?: array_key_first($bots));
         if ($bot === null) {
@@ -40,6 +41,7 @@ final class PriceController extends Controller
     public function save(Request $request): RedirectResponse
     {
         $this->need('discounts.edit');
+        abort_if($this->admin()->isReseller(), 403);
         $data = $request->validate(['bot' => ['required', 'integer', 'exists:bots,id'], 'rows' => ['required', 'array', 'max:500'], 'rows.*.id' => ['required', 'integer', 'exists:products,id'], 'rows.*.price' => ['nullable', 'integer', 'min:0', 'max:100000000000'], 'rows.*.hidden' => ['boolean']], [], ['rows.*.price' => 'قیمت']);
         $this->needBot((int) $data['bot']);
         foreach ($data['rows'] as $row) {

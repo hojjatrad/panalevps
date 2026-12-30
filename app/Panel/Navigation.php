@@ -50,7 +50,7 @@ final class Navigation
                     continue;
                 }
                 [$path, $label, $icon, $color, $permission] = $item;
-                if (($permission === '' || $this->permitted($admin, $permission)) && (empty($item[5]) || empty($admin->bot_ids))) {
+                if (($permission === '' || $this->permitted($admin, $permission)) && (empty($item[5]) || empty($admin->bot_ids)) && ! ($path === 'prices' && $admin->isReseller())) {
                     $items[] = ['key' => $path ?: 'home', 'label' => $label, 'icon' => $icon, 'color' => $color, 'url' => rtrim($base.'/'.$path, '/'), 'badge' => self::BADGES[$path] ?? null];
                 }
             }

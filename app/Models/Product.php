@@ -51,6 +51,11 @@ class Product extends BaseModel
     }
 
     /** @return HasMany<ProductPrice, $this> */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
     public function prices(): HasMany
     {
         return $this->hasMany(ProductPrice::class);
