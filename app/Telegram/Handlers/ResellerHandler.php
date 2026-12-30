@@ -54,7 +54,7 @@ final class ResellerHandler
             'services' => Fa::digits($user->services()->count()), 'bots' => Fa::digits($bots),
         ]))->row(Btn::cb(bt('shop.open'), 'shop', 'success'), Btn::cb(bt('wallet.top_up'), 'wt'))
             ->row(Btn::cb(bt('reseller.charge'), 'rsw', 'success'))
-            ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_bot && $reseller->granted_product_ids ? Btn::cb(bt('reseller.offers'), 'rsp') : null)
+            ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_bot && ($reseller->mirror_catalog || $reseller->granted_product_ids) ? Btn::cb(bt('reseller.offers'), 'rsp') : null)
             ->row($reseller->can_have_sub ? Btn::cb(bt('reseller.subs'), 'rss') : null)
             ->row(ResellerInvoice::query()->where('reseller_id', $reseller->id)->whereNull('paid_at')->exists() ? Btn::cb(bt('reseller.invoices'), 'rsi') : null, $bots > 0 && $reseller->admin_id !== null ? Btn::cb(bt('reseller.panel'), 'rsl') : null)
             ->row(Btn::cb(bt('reseller.report'), 'rsr'))
@@ -233,7 +233,7 @@ final class ResellerHandler
         return rtrim((string) config('app.url'), '/').URL::temporarySignedRoute('panel.telegram', now()->addMinutes(5), ['admin' => $adminId, 'nonce' => bin2hex(random_bytes(8))], false);
     }
 
-    /** قیمت فروش محصول‌های مجاز نماینده در یکی از ربات‌های او. */
+    /** فهرست محصول‌های ادمینی که نماینده در یکی از ربات‌هایش می‌فروشد، با قیمت فعلی هر کدام. */
     public function offers(Ctx $ctx): void
     {
         $reseller = $this->own($ctx);
@@ -242,50 +242,68 @@ final class ResellerHandler
             throw new ShopException(bt('service.not_allowed'));
         }
         $bot = $bots->firstWhere('id', $ctx->arg(0)) ?? $bots->first();
-        $products = Product::query()->whereIn('id', array_map('intval', $reseller->granted_product_ids ?? []))->whereNull('owner_reseller_id')->orderBy('sort')->orderBy('id')->get();
         $offers = ResellerOffer::query()->where('bot_id', $bot->id)->get()->keyBy('product_id');
+        $resolver = app(ResellerOffers::class);
 
         $screen = Screen::make(bt('reseller.offers_text', ['bot' => '@'.$bot->username]));
-        foreach ($products as $product) {
+        foreach ($resolver->candidates($reseller, $bot->id) as $product) {
             $offer = $offers->get($product->id);
-            $label = $product->name.' · '.($offer === null ? 'خاموش' : ($offer->is_active ? '🟢 ' : '⚪️ ').Fa::money($offer->price));
-            $screen->row(Btn::cb($label, 'rspe:'.$bot->id.':'.$product->id));
+            $price = $resolver->priceFor($reseller, $offer, $product);
+            $state = $price === null ? '⚪️ '.bt('reseller.offer_off') : '🟢 '.Fa::money($price);
+            $screen->row(Btn::cb($product->name.' · '.$state, 'rspe:'.$bot->id.':'.$product->id));
         }
-        if ($products->isEmpty()) {
+        if ($resolver->candidates($reseller, $bot->id)->isEmpty()) {
             $screen->row(Btn::cb(bt('reseller.offers_none'), 'rs'));
         }
-        $ctx->show($screen->row(...$bots->filter(fn (Bot $b): bool => $b->id !== $bot->id)->map(fn (Bot $b): array => Btn::cb('@'.$b->username, 'rsp:'.$b->id))->values()->all())->back('rs'));
+        $others = $bots->filter(fn (Bot $b): bool => $b->id !== $bot->id)->map(fn (Bot $b): array => Btn::cb('@'.$b->username, 'rsp:'.$b->id))->values()->all();
+        $ctx->show($screen->row(...$others)->back('rs'));
     }
 
     public function askOffer(Ctx $ctx): void
     {
         [$bot, $product] = $this->grantedPair($ctx);
-        $min = app(ResellerOffers::class)->minPrice($this->own($ctx), $product);
+        $reseller = $this->own($ctx);
+        $cost = app(ResellerOffers::class)->minPrice($reseller, $product);
         $ctx->ask('reseller_offer', ['bot_id' => $bot->id, 'product_id' => $product->id]);
-        $ctx->show(Screen::make(bt('reseller.offer_ask', ['product' => $product->name, 'min' => Fa::money($min)]))->back('rsp:'.$bot->id));
+        $offer = ResellerOffer::query()->where('bot_id', $bot->id)->where('product_id', $product->id)->first();
+        $on = app(ResellerOffers::class)->priceFor($reseller, $offer, $product) !== null;
+        $ctx->show(Screen::make(bt('reseller.offer_ask', ['product' => $product->name, 'min' => Fa::money($cost)]))
+            ->row(Btn::cb(bt($on ? 'reseller.offer_turn_off' : 'reseller.offer_turn_on'), 'rspt:'.$bot->id.':'.$product->id, $on ? 'danger' : 'success'))
+            ->back('rsp:'.$bot->id));
     }
 
+    /** ورودی: عدد با «٪» یعنی درصد سود نسبت به هزینه‌ی پایه؛ عدد بدون «٪» یعنی قیمت ثابت به تومان. */
     public function offerTyped(Ctx $ctx): void
     {
         $reseller = $this->own($ctx);
         $bot = Bot::query()->where('reseller_id', $reseller->id)->find((int) $ctx->stateData('bot_id')) ?? throw new ShopException(bt('service.not_allowed'));
         $product = Product::query()->find((int) $ctx->stateData('product_id')) ?? throw new ShopException(bt('service.not_allowed'));
-        $price = Fa::parseAmount($ctx->text());
-        if ($price === null || $price <= 0) {
-            throw new ShopException(bt('reseller.offer_invalid'));
+        $text = trim(Fa::normalize($ctx->text()));
+        $resolver = app(ResellerOffers::class);
+        if (str_ends_with($text, '%') || str_ends_with($text, '٪')) {
+            $percent = Fa::parseAmount(rtrim($text, '%٪'));
+            if ($percent === null || $percent < 0) {
+                throw new ShopException(bt('reseller.offer_invalid'));
+            }
+            $resolver->setPercent($reseller, $bot, $product, $percent);
+            $saved = bt('reseller.offer_saved_percent', ['product' => $product->name, 'percent' => Fa::digits($percent)]);
+        } else {
+            $price = Fa::parseAmount($text);
+            if ($price === null || $price <= 0) {
+                throw new ShopException(bt('reseller.offer_invalid'));
+            }
+            $resolver->setPrice($reseller, $bot, $product, $price);
+            $saved = bt('reseller.offer_saved', ['product' => $product->name, 'price' => Fa::money($price)]);
         }
-        app(ResellerOffers::class)->set($reseller, $bot, $product, $price);
         $ctx->clearState();
-        $ctx->show(Screen::make(bt('reseller.offer_saved', ['product' => $product->name, 'price' => Fa::money($price)]))->back('rsp:'.$bot->id));
+        $ctx->show(Screen::make($saved)->back('rsp:'.$bot->id));
     }
 
-    /** روشن/خاموش کردن محصول در ربات نماینده؛ برای فعال‌سازی باید قیمت فروش ثبت شده باشد. */
+    /** روشن/خاموش کردن محصول در ربات نماینده. */
     public function toggleOffer(Ctx $ctx): void
     {
         [$bot, $product] = $this->grantedPair($ctx);
-        $offer = ResellerOffer::query()->where('bot_id', $bot->id)->where('product_id', $product->id)->first()
-            ?? throw new ShopException(bt('reseller.offer_missing'));
-        $offer->update(['is_active' => ! $offer->is_active]);
+        app(ResellerOffers::class)->toggle($this->own($ctx), $bot, $product);
         $this->offers($ctx);
     }
 

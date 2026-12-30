@@ -16,6 +16,7 @@ class ResellerOffer extends BaseModel
     {
         return [
             'price' => 'integer',
+            'markup_percent' => 'integer',
             'is_active' => 'boolean',
         ];
     }

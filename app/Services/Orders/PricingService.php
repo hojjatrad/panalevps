@@ -17,6 +17,7 @@ use App\Models\Reseller;
 use App\Models\ResellerOffer;
 use App\Models\User;
 use App\Services\RateService;
+use App\Services\Resellers\ResellerOffers;
 use Illuminate\Database\Eloquent\Builder;
 
 /** تمام محاسبه قیمت همین‌جاست تا ربات، API و مینی‌اپ همیشه یک عدد بدهند. */
@@ -107,8 +108,13 @@ final class PricingService
     public function unitPrice(User $user, Product $product, array $input = []): array
     {
         $reseller = $this->resellerOf($user);
-        // قیمت فروش نماینده در ربات خودش، اگر برای این محصول تعیین کرده باشد
-        $base = $this->offerPrice($user->bot_id, $product) ?? $this->basePrice($product, $input, $user->bot_id, $reseller?->tier_id);
+        // قیمت فروش نماینده‌ی صاحب ربات؛ محصول ادمین بدون قیمت در این ربات قابل خرید نیست
+        $botReseller = $this->botReseller($user->bot_id);
+        $offer = $this->offerPrice($user->bot_id, $botReseller, $product);
+        if ($botReseller !== null && $product->owner_reseller_id === null && $offer === null) {
+            throw new ShopException('این محصول در این ربات قیمت ندارد.');
+        }
+        $base = $offer ?? $this->basePrice($product, $input, $user->bot_id, $reseller?->tier_id);
         $lines = [['label' => $product->name, 'amount' => $base['price']]];
         $price = $base['price'];
         if ($product->type !== 'custom' && $product->onSale() && ! $base['override']) {
@@ -192,14 +198,24 @@ final class PricingService
     }
 
     /** قیمت فروش نماینده در ربات او برای محصول ادمین؛ محصول خود نماینده از قیمت خودش استفاده می‌کند. @return array{price:int,override:bool,tier:bool}|null */
-    private function offerPrice(?int $botId, Product $product): ?array
+    /** نماینده‌ی صاحب ربات؛ null یعنی ربات اصلی است. */
+    private function botReseller(?int $botId): ?Reseller
     {
-        if ($botId === null || $product->owner_reseller_id !== null) {
+        $resellerId = $botId === null ? null : Bot::query()->whereKey($botId)->value('reseller_id');
+
+        return $resellerId === null ? null : Reseller::query()->find($resellerId);
+    }
+
+    /** قیمت فروش نماینده در ربات او برای محصول ادمین؛ null یعنی محصول در این ربات قیمت ندارد. */
+    private function offerPrice(?int $botId, ?Reseller $reseller, Product $product): ?array
+    {
+        if ($botId === null || $reseller === null || $product->owner_reseller_id !== null) {
             return null;
         }
-        $offer = ResellerOffer::query()->where('bot_id', $botId)->where('product_id', $product->id)->where('is_active', true)->first();
+        $offer = ResellerOffer::query()->where('bot_id', $botId)->where('product_id', $product->id)->first();
+        $price = app(ResellerOffers::class)->priceFor($reseller, $offer, $product);
 
-        return $offer === null ? null : ['price' => (int) $offer->price, 'override' => true, 'tier' => false];
+        return $price === null ? null : ['price' => $price, 'override' => true, 'tier' => false];
     }
 
     private function wholesaleOf(Bot $bot, int $amount): int

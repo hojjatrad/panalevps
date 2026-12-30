@@ -77,7 +77,8 @@ final class ProductResource extends Resource
     {
         $query->withCount('servers');
         if (($reseller = $this->ownReseller()) !== null) {
-            $query->where('owner_reseller_id', $reseller->id);
+            // اگر ادمین ساخت محصول اختصاصی را برای این نماینده بسته باشد، فهرستی هم نمی‌بیند
+            $query->where('owner_reseller_id', $reseller->id)->when(! $reseller->own_products_enabled, fn (Builder $q) => $q->whereRaw('0 = 1'));
         }
     }
 
@@ -185,6 +186,9 @@ final class ProductResource extends Resource
         }
         // نماینده فقط محصول خودش را می‌سازد/ویرایش می‌کند؛ هزینه‌اش همیشه از قیمت پایه‌ی کلاس او محاسبه می‌شود
         $reseller = $this->ownReseller();
+        if ($reseller !== null && ! $reseller->own_products_enabled) {
+            throw new ShopException('ساخت و ویرایش محصول اختصاصی برای شما توسط مدیر غیرفعال شده است.');
+        }
         if ($reseller !== null && ($record === null || (int) $record->getAttribute('owner_reseller_id') === $reseller->id)) {
             if ($record === null) {
                 $data['owner_reseller_id'] = $reseller->id;
