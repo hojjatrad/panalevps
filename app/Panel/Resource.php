@@ -105,12 +105,6 @@ abstract class Resource
         return true;
     }
 
-    /** عملیاتِ ردیف به‌صورت آیکن کوچک (با نوشته‌ی راهنما روی موس) جلوی هر ردیف نمایش داده شود. */
-    public static function iconActions(): bool
-    {
-        return false;
-    }
-
     /** آیا این رکورد برای مدیر فعلی قابل کپی است؛ بخش‌ها می‌توانند برای رکوردهای خاص آن را ببندند. */
     public function duplicableRecord(Model $record): bool
     {

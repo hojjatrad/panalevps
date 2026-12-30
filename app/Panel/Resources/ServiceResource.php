@@ -22,11 +22,6 @@ use Illuminate\Database\Eloquent\Model;
 
 final class ServiceResource extends Resource
 {
-    public static function iconActions(): bool
-    {
-        return true;
-    }
-
     public static function key(): string
     {
         return 'services';

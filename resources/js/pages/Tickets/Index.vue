@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import Dropdown from '../../components/Dropdown.vue'
 import Empty from '../../components/Empty.vue'
 import Head from '../../components/Head.vue'
+import IconAction from '../../components/IconAction.vue'
 import Icon from '../../components/Icon.vue'
 import { fa, num } from '../../lib/format'
 
@@ -48,7 +49,7 @@ const TABS = [['pending', 'منتظر پاسخ'], ['mine', 'من'], ['answered',
                 <Link :href="base" :data="query()" class="btn btn-ghost btn-icon lg:hidden" aria-label="بازگشت به فهرست"><Icon name="arrow-right" /></Link>
                 <div class="min-w-0 grow basis-40"><h2 class="truncate font-bold">{{ ticket.subject }}</h2><p class="text-[12.5px] text-soft">#{{ fa(ticket.id) }} • {{ ticket.created }}<template v-if="ticket.assigned"> • مسئول: {{ ticket.assigned }}</template><template v-if="ticket.rating"> • {{ '⭐️'.repeat(ticket.rating) }}</template></p></div>
                 <span class="badge" :class="`c-${COLORS[ticket.status]}`">{{ statuses[ticket.status] }}</span>
-                <Dropdown v-if="can_reply" width="230px"><template #trigger="{ toggle }"><button type="button" class="btn btn-ghost btn-icon" aria-label="عملیات تیکت" @click="toggle"><Icon name="dots-three-vertical" /></button></template>
+                <Dropdown v-if="can_reply" width="230px"><template #trigger="{ toggle }"><IconAction label="عملیات تیکت" icon="sliders-horizontal" tone="violet" @click="toggle" /></template>
                     <button type="button" class="menu-item" @click="update({ assign: true })"><Icon name="hand" size="18" />من پیگیری می‌کنم</button><button v-for="(label, key) in priorities" :key="key" type="button" class="menu-item" :class="{ on: ticket.priority === key }" @click="update({ priority: key })"><Icon name="flag" size="18" />اولویت {{ label }}</button><button v-for="(label, key) in departments" :key="key" type="button" class="menu-item" :class="{ on: ticket.department_id === Number(key) }" @click="update({ department_id: Number(key) })"><Icon name="buildings" size="18" />{{ label }}</button><button v-if="ticket.status !== 'closed'" type="button" class="menu-item" @click="update({ close: true })"><Icon name="check-circle" size="18" />بستن تیکت</button></Dropdown>
             </header>
             <Link :href="`${usePage().props.app.base}/users/${ticket.user.id}`" class="flex items-center gap-3 border-b bg-raised/60 px-4 py-2 text-[13px] hover:bg-raised"><Icon name="user" size="18" class="text-violet-500" /><b>{{ ticket.user.name }}</b><span class="code text-faint">{{ ticket.user.telegram_id }}</span><span class="ms-auto text-soft">{{ ticket.user.balance }} • {{ num(ticket.user.services) }} سرویس فعال</span></Link>
