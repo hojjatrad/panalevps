@@ -72,7 +72,7 @@ final class AdminResourceHandler
                 $screen->row(Btn::cb(Str::limit($flag.$r->title($record).($extra !== null ? ' • '.$extra->cell($record)['t'] : ''), 60), 'a.rv:'.$r::key().':'.$record->getKey()));
             }
             $screen->row($page > 1 ? Btn::cb(bt('common.newer'), 'a.r:'.$r::key().':'.($page - 1)) : null, $rows->hasMorePages() ? Btn::cb(bt('common.older'), 'a.r:'.$r::key().':'.($page + 1)) : null)
-                ->row(Btn::cb(bt('admin.search'), 'a.rq:'.$r::key()), $r::creatable() && $ctx->adminCan($r::permission().'.edit') ? Btn::cb(bt('admin.create', ['label' => $r::label()]), 'a.rn:'.$r::key(), 'success') : null)->back('a.m');
+                ->row(Btn::cb(bt('admin.search'), 'a.rq:'.$r::key()), $r->canCreate() && $ctx->adminCan($r::permission().'.edit') ? Btn::cb(bt('admin.create', ['label' => $r::label()]), 'a.rn:'.$r::key(), 'success') : null)->back('a.m');
             if ($search !== '') {
                 $ctx->ask('admin_list', ['key' => $r::key(), 'search' => $search]); // صفحه بعد هم با همین جستجو
             }
@@ -309,7 +309,7 @@ final class AdminResourceHandler
     {
         $this->guard($ctx, function () use ($ctx): void {
             $r = $this->open($ctx);
-            if (! $r::creatable()) {
+            if (! $r->canCreate()) {
                 throw new ShopException(bt('admin.web_only'));
             }
             $defaults = array_filter($this->manager->values($r, null), fn ($v): bool => $v !== null);

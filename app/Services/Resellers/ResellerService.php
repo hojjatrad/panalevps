@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
 final class ResellerService
 {
     /** کارهایی که نماینده در پنل خودش و فقط روی ربات‌های خودش انجام می‌دهد. */
-    public const PERMISSIONS = ['reports.view', 'users.view', 'users.edit', 'users.balance', 'users.message', 'orders.view', 'payments.view', 'payments.approve', 'payments.edit', 'services.view', 'services.edit', 'discounts.*', 'tickets.*', 'marketing.*', 'content.*', 'bots.view', 'bots.edit', 'settings.view', 'settings.edit'];
+    public const PERMISSIONS = ['reports.view', 'users.view', 'users.edit', 'users.balance', 'users.message', 'users.delete', 'orders.view', 'payments.view', 'payments.approve', 'payments.edit', 'services.view', 'services.edit', 'discounts.*', 'tickets.*', 'marketing.*', 'bots.view', 'bots.edit', 'settings.view', 'settings.edit'];
 
     /**
      * دسترسی‌هایی که مدیر می‌تواند جداگانه به یک نماینده بدهد؛ جز پیش‌فرض نقش نماینده هستند.

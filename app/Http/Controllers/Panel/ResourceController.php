@@ -43,7 +43,7 @@ final class ResourceController extends Controller
     public function form(string $key, ?int $id = null): Response
     {
         $resource = $this->open($key, $id === null ? 'edit' : 'view');
-        if ($id === null && ! $resource::creatable()) {
+        if ($id === null && ! $resource->canCreate()) {
             abort(404);
         }
         $record = $id !== null ? $this->manager->find($resource, $id) : null;
@@ -162,7 +162,7 @@ final class ResourceController extends Controller
     {
         $request->validate(['file' => ['required', 'file', 'max:10240', 'extensions:xlsx,csv,json'], 'dry' => ['boolean']], [], ['file' => 'فایل']);
         $resource = $this->open($key, 'edit');
-        if (! $resource::creatable()) {
+        if (! $resource->canCreate()) {
             throw new ShopException('این بخش ورودی اکسل ندارد.');
         }
         $file = $request->file('file');

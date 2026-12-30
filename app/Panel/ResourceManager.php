@@ -167,7 +167,7 @@ final class ResourceManager
     public function prepare(Resource $resource, ?int $id, array $input, ?array $only = null): array
     {
         $this->authorize($resource, 'edit');
-        if ($id === null ? ! $resource::creatable() : ! $resource::editable()) {
+        if ($id === null ? ! $resource->canCreate() : ! $resource::editable()) {
             throw new ShopException('این بخش قابل ویرایش نیست.');
         }
         $record = $id !== null ? $this->find($resource, $id) : null;
@@ -488,7 +488,7 @@ final class ResourceManager
 
         return [
             'key' => $resource::key(), 'label' => $resource::label(), 'plural' => $resource::plural(), 'icon' => $resource::icon(), 'color' => $resource::color(), 'help' => $resource::help(), 'links' => $resource::links(),
-            'can' => ['create' => $resource::creatable() && $can('edit') && ($resource::botKey() !== 'id' || ($resource->admin()->bot_ids ?? []) === []), 'edit' => $resource::editable() && $can('edit'), 'toggle' => $resource::toggleable() && $can('edit'), 'delete' => $resource::deletable() && $can('delete'), 'destroy' => $resource->admin()?->isSuper() ?? false, 'duplicate' => $resource::duplicable() && $can('edit'), 'sort' => $resource::sortable() && $can('edit'), 'trash' => $resource::trashable() && $can('delete'), 'history' => $resource::auditable(), 'import' => $resource::creatable() && $can('edit')],
+            'can' => ['create' => $resource->canCreate() && $can('edit') && ($resource::botKey() !== 'id' || ($resource->admin()->bot_ids ?? []) === []), 'edit' => $resource::editable() && $can('edit'), 'toggle' => $resource::toggleable() && $can('edit'), 'delete' => $resource::deletable() && $can('delete'), 'destroy' => $resource->admin()?->isSuper() ?? false, 'duplicate' => $resource::duplicable() && $can('edit'), 'sort' => $resource::sortable() && $can('edit'), 'trash' => $resource::trashable() && $can('delete'), 'history' => $resource::auditable(), 'import' => $resource::creatable() && $can('edit')],
             'columns' => array_map(fn (Column $c): array => $c->toArray(), $resource->columns()), 'filters' => array_map(fn (Filter $f): array => $f->toArray(), $resource->filters()),
             'actions' => array_values(array_map(fn (Action $a): array => [...$a->toArray(), 'bulk' => $a->isBulk()], array_filter($resource->actions(), fn (Action $a): bool => $this->can($resource, $a)))),
         ];
