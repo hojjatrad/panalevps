@@ -7,6 +7,7 @@ namespace App\Panel\Resources;
 use App\Exceptions\ShopException;
 use App\Models\Admin;
 use App\Models\Bot;
+use App\Models\Reseller;
 use App\Models\Role;
 use App\Panel\Action;
 use App\Panel\Column;
@@ -79,6 +80,14 @@ final class AdminResource extends Resource
             Field::text('name', 'نام')->required()->rules('max:80'), Field::text('email', 'ایمیل یا نام کاربری ورود')->required()->ltr()->rules('max:120', fn (?Model $r) => Rule::unique('admins', 'email')->ignore($r?->getKey())), Field::secret('password', 'رمز عبور')->required()->rules(Password::min(10)->letters()->numbers()),
             Field::relation('role_id', 'نقش', Role::class)->required(), Field::number('telegram_id', 'آیدی عددی تلگرام')->rules('max:9999999999999')->ltr(), Field::multi('bot_ids', 'فقط این ربات‌ها', fn (): array => Bot::query()->pluck('name', 'id')->all())->help('خالی یعنی همه ربات‌ها'), Field::tags('allowed_ips', 'فقط از این آی‌پی‌ها')->with('ltr', true)->help('خالی یعنی همه جا'), Field::toggle('is_active', 'فعال')->default(true),
         ];
+    }
+
+    /** رمز نماینده‌ای که ادمین عوض کند، برای نمایش در ربات هم ذخیره می‌شود. */
+    public function saved(Model $record, array $input, bool $created): void
+    {
+        if ($record instanceof Admin && ! empty($input['password']) && $input['password'] !== Field::MASK && Reseller::query()->where('admin_id', $record->getKey())->exists()) {
+            $record->forceFill(['panel_password' => (string) $input['password']])->saveQuietly();
+        }
     }
 
     public function saving(array $data, ?Model $record): array

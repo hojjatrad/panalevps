@@ -89,7 +89,9 @@ final class CatalogRepository
         return Product::query()->active()->forBot($botId)->when(! $forReseller, fn (Builder $q) => $q->where('audience', '!=', 'reseller'))
             ->when($resellerId !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where(fn (Builder $own) => $own->where('owner_reseller_id', $resellerId)->whereHas('servers', fn (Builder $s) => $s->whereIn('servers.id', $serverIds)))->orWhere(fn (Builder $o) => $o
                 ->whereIn('id', ResellerOffer::query()->where('bot_id', $botId)->where('is_active', true)->select('product_id'))
-                ->whereIn('id', $granted))))
+                ->whereIn('id', $granted)
+                // محصول بدون سرور مجاز برای این نماینده «غیرقابل فروش» است و در ربات دیده نمی‌شود
+                ->whereHas('servers', fn (Builder $s) => $s->whereIn('id', $serverIds)))))
             // نماینده می‌تواند محصولی را در ربات خودش پنهان کند
             ->whereDoesntHave('prices', fn (Builder $q) => $q->where('bot_id', $botId)->where('is_hidden', true));
     }

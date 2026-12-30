@@ -9,13 +9,16 @@ use App\Core\Support\Jalali;
 use App\Exceptions\ShopException;
 use App\Models\ApiKey;
 use App\Models\Bot;
+use App\Models\Product;
 use App\Models\Reseller;
 use App\Models\ResellerInvoice;
+use App\Models\ResellerOffer;
 use App\Models\ResellerTier;
 use App\Services\Orders\Checkout;
 use App\Services\Orders\PaymentService;
 use App\Services\Orders\PricingService;
 use App\Services\Reports\ReportService;
+use App\Services\Resellers\ResellerOffers;
 use App\Services\Resellers\ResellerService;
 use App\Telegram\Ctx;
 use App\Telegram\Support\Btn;
@@ -51,20 +54,35 @@ final class ResellerHandler
             'services' => Fa::digits($user->services()->count()), 'bots' => Fa::digits($bots),
         ]))->row(Btn::cb(bt('shop.open'), 'shop', 'success'), Btn::cb(bt('wallet.top_up'), 'wt'))
             ->row(Btn::cb(bt('reseller.charge'), 'rsw', 'success'))
-            ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_sub ? Btn::cb(bt('reseller.subs'), 'rss') : null)
+            ->row($reseller->can_have_bot ? Btn::cb(bt('reseller.bots'), 'rsb') : null, $reseller->can_have_bot && $reseller->granted_product_ids ? Btn::cb(bt('reseller.offers'), 'rsp') : null)
+            ->row($reseller->can_have_sub ? Btn::cb(bt('reseller.subs'), 'rss') : null)
             ->row(ResellerInvoice::query()->where('reseller_id', $reseller->id)->whereNull('paid_at')->exists() ? Btn::cb(bt('reseller.invoices'), 'rsi') : null, $bots > 0 && $reseller->admin_id !== null ? Btn::cb(bt('reseller.panel'), 'rsl') : null)
             ->row(Btn::cb(bt('reseller.report'), 'rsr'))
             ->row(setting('reseller.api', true) ? Btn::cb(bt('reseller.api'), 'rsk') : null)->back());
     }
 
     /** کلید API نماینده؛ خریدهایش با قیمت نمایندگی از همین کیف پول کم می‌شود. */
-    /** نام کاربری نماینده و یک رمز جدید؛ فقط همین بار نشان داده می‌شود و رمز قبلی باطل است. */
+    /** نام کاربری و رمز فعلی پنل نماینده؛ رمز ذخیره‌شده است و هر بار همان نشان داده می‌شود. */
     public function panelLogin(Ctx $ctx): void
     {
-        $login = $this->resellers->panelPassword($this->own($ctx));
+        $this->showPanelLogin($ctx, $this->resellers->panelPassword($this->own($ctx)), false);
+    }
+
+    /** ساخت رمز جدید فقط با درخواست صریح نماینده؛ رمز قبلی باطل می‌شود. */
+    public function panelReset(Ctx $ctx): void
+    {
+        $this->showPanelLogin($ctx, $this->resellers->panelPassword($this->own($ctx), true), true);
+    }
+
+    /** @param array{login:string,password:string} $login */
+    private function showPanelLogin(Ctx $ctx, array $login, bool $fresh): void
+    {
         $ctx->show(Screen::make(bt('reseller.panel_text', [
             'url' => route('panel.login'), 'login' => $login['login'], 'password' => $login['password'],
-        ]))->row(Btn::url(bt('reseller.panel_open'), route('panel.login')))->back('rs'));
+            'note' => bt($fresh ? 'reseller.panel_fresh' : 'reseller.panel_keep'),
+        ]))->row(Btn::url(bt('reseller.panel_open'), route('panel.login')))
+            ->row(Btn::cb(bt('reseller.panel_reset'), 'rslr', 'danger'))
+            ->back('rs'));
     }
 
     public function apiKey(Ctx $ctx): void
@@ -213,6 +231,75 @@ final class ResellerHandler
     {
         // امضا روی مسیر نسبی است تا پشت پروکسی یا با تغییر http و https هم معتبر بماند
         return rtrim((string) config('app.url'), '/').URL::temporarySignedRoute('panel.telegram', now()->addMinutes(5), ['admin' => $adminId, 'nonce' => bin2hex(random_bytes(8))], false);
+    }
+
+    /** قیمت فروش محصول‌های مجاز نماینده در یکی از ربات‌های او. */
+    public function offers(Ctx $ctx): void
+    {
+        $reseller = $this->own($ctx);
+        $bots = Bot::query()->where('reseller_id', $reseller->id)->orderBy('id')->get();
+        if ($bots->isEmpty()) {
+            throw new ShopException(bt('service.not_allowed'));
+        }
+        $bot = $bots->firstWhere('id', $ctx->arg(0)) ?? $bots->first();
+        $products = Product::query()->whereIn('id', array_map('intval', $reseller->granted_product_ids ?? []))->whereNull('owner_reseller_id')->orderBy('sort')->orderBy('id')->get();
+        $offers = ResellerOffer::query()->where('bot_id', $bot->id)->get()->keyBy('product_id');
+
+        $screen = Screen::make(bt('reseller.offers_text', ['bot' => '@'.$bot->username]));
+        foreach ($products as $product) {
+            $offer = $offers->get($product->id);
+            $label = $product->name.' · '.($offer === null ? 'خاموش' : ($offer->is_active ? '🟢 ' : '⚪️ ').Fa::money($offer->price));
+            $screen->row(Btn::cb($label, 'rspe:'.$bot->id.':'.$product->id));
+        }
+        if ($products->isEmpty()) {
+            $screen->row(Btn::cb(bt('reseller.offers_none'), 'rs'));
+        }
+        $ctx->show($screen->row(...$bots->filter(fn (Bot $b): bool => $b->id !== $bot->id)->map(fn (Bot $b): array => Btn::cb('@'.$b->username, 'rsp:'.$b->id))->values()->all())->back('rs'));
+    }
+
+    public function askOffer(Ctx $ctx): void
+    {
+        [$bot, $product] = $this->grantedPair($ctx);
+        $min = app(ResellerOffers::class)->minPrice($this->own($ctx), $product);
+        $ctx->ask('reseller_offer', ['bot_id' => $bot->id, 'product_id' => $product->id]);
+        $ctx->show(Screen::make(bt('reseller.offer_ask', ['product' => $product->name, 'min' => Fa::money($min)]))->back('rsp:'.$bot->id));
+    }
+
+    public function offerTyped(Ctx $ctx): void
+    {
+        $reseller = $this->own($ctx);
+        $bot = Bot::query()->where('reseller_id', $reseller->id)->find((int) $ctx->stateData('bot_id')) ?? throw new ShopException(bt('service.not_allowed'));
+        $product = Product::query()->find((int) $ctx->stateData('product_id')) ?? throw new ShopException(bt('service.not_allowed'));
+        $price = Fa::parseAmount($ctx->text());
+        if ($price === null || $price <= 0) {
+            throw new ShopException(bt('reseller.offer_invalid'));
+        }
+        app(ResellerOffers::class)->set($reseller, $bot, $product, $price);
+        $ctx->clearState();
+        $ctx->show(Screen::make(bt('reseller.offer_saved', ['product' => $product->name, 'price' => Fa::money($price)]))->back('rsp:'.$bot->id));
+    }
+
+    /** روشن/خاموش کردن محصول در ربات نماینده؛ برای فعال‌سازی باید قیمت فروش ثبت شده باشد. */
+    public function toggleOffer(Ctx $ctx): void
+    {
+        [$bot, $product] = $this->grantedPair($ctx);
+        $offer = ResellerOffer::query()->where('bot_id', $bot->id)->where('product_id', $product->id)->first()
+            ?? throw new ShopException(bt('reseller.offer_missing'));
+        $offer->update(['is_active' => ! $offer->is_active]);
+        $this->offers($ctx);
+    }
+
+    /** @return array{0: Bot, 1: Product} */
+    private function grantedPair(Ctx $ctx): array
+    {
+        $reseller = $this->own($ctx);
+        $bot = Bot::query()->where('reseller_id', $reseller->id)->find($ctx->arg(0)) ?? throw new ShopException(bt('service.not_allowed'));
+        $product = Product::query()->whereNull('owner_reseller_id')->find($ctx->arg(1));
+        if ($product === null || ! $reseller->canSell($product->id)) {
+            throw new ShopException(bt('service.not_allowed'));
+        }
+
+        return [$bot, $product];
     }
 
     private function own(Ctx $ctx): Reseller
