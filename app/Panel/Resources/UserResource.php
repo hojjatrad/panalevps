@@ -35,11 +35,6 @@ use Illuminate\Support\Str;
 
 final class UserResource extends Resource
 {
-    public static function iconActions(): bool
-    {
-        return true;
-    }
-
     public static function key(): string
     {
         return 'users';

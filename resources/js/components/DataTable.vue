@@ -4,7 +4,8 @@ import Sortable from 'sortablejs'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useResource } from '../lib/resource'
 import Cell from './Cell.vue'
-import Dropdown from './Dropdown.vue'
+import IconAction from './IconAction.vue'
+import { toneOf } from '../lib/tones'
 import Icon from './Icon.vue'
 import Toggle from './Toggle.vue'
 
@@ -14,10 +15,13 @@ const r = useResource(props.schema)
 const main = computed(() => props.schema.columns[0])
 const rest = computed(() => props.schema.columns.slice(1))
 const actionsOf = (row) => props.schema.actions.filter((a) => row.actions.includes(a.key))
-// آیکن‌های کوچک ردیف: ویرایش و همه‌ی عملیات مجاز همان ردیف، هرکدام با نوشته‌ی راهنما هنگام نشانه‌گیری
-const iconsOf = (row) => [
-    ...(props.schema.can.edit ? [{ key: 'edit', label: 'ویرایش', icon: 'pencil-simple', danger: false, run: () => r.edit(row) }] : []),
-    ...actionsOf(row).map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.style === 'danger', run: () => r.run(a, row) })),
+// همه‌ی عملیات یک ردیف به‌صورت آیکن رنگی: ویرایش، عملیات‌های مخصوص، کپی، تاریخچه و حذف
+const rowIcons = (row) => [
+    ...(props.schema.can.edit ? [{ key: 'edit', label: 'ویرایش', icon: 'pencil-simple', tone: 'sky', run: () => r.edit(row) }] : []),
+    ...actionsOf(row).map((a) => ({ key: a.key, label: a.label, icon: a.icon, tone: toneOf(a.key, a.style), run: () => r.run(a, row) })),
+    ...(props.schema.can.duplicate ? [{ key: 'duplicate', label: 'کپی', icon: 'copy', tone: 'violet', run: () => r.duplicate(row) }] : []),
+    ...(props.schema.can.history ? [{ key: 'history', label: 'تاریخچه', icon: 'clock-counter-clockwise', tone: 'slate', run: () => r.history(row) }] : []),
+    ...(props.schema.can.delete ? [{ key: 'delete', label: 'حذف', icon: 'trash', tone: 'rose', run: () => r.trash(row) }] : []),
 ]
 const allOn = computed(() => props.rows.length > 0 && props.rows.every((row) => props.selected?.includes(row.id)))
 const pick = (id) => emit('update:selected', props.selected.includes(id) ? props.selected.filter((x) => x !== id) : [...props.selected, id])
@@ -64,14 +68,8 @@ onBeforeUnmount(() => sorters.forEach((s) => s.destroy()))
                             <template v-if="trashed"><button type="button" class="btn btn-ghost btn-sm" @click="r.restore(row)"><Icon name="arrow-counter-clockwise" size="16" />بازگردانی</button><button v-if="schema.can.destroy" type="button" class="btn btn-ghost btn-icon hover:!text-rose-600" aria-label="حذف همیشگی" @click="r.destroy(row)"><Icon name="trash" size="18" /></button></template>
                             <template v-else>
                                 <Toggle v-if="schema.can.toggle" :model-value="row.active" :label="`${row.active ? 'خاموش' : 'روشن'} کردن ${row.title}`" class="me-1.5" @update:model-value="r.toggle(row, $event)" />
-                                <template v-if="schema.iconActions"><span v-for="ic in iconsOf(row)" :key="ic.key" class="group relative inline-flex"><button type="button" class="btn btn-ghost btn-icon !size-8" :class="ic.danger ? 'hover:!text-rose-600' : ''" :aria-label="ic.label" @click="ic.run()"><Icon :name="ic.icon" size="16" /></button><span role="tooltip" class="pointer-events-none absolute bottom-full start-1/2 z-30 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white opacity-0 shadow transition group-hover:opacity-100 group-focus-within:opacity-100">{{ ic.label }}</span></span></template>
-                                <Dropdown><template #trigger="{ toggle }"><button type="button" class="btn btn-ghost btn-icon" :aria-label="`عملیات ${row.title}`" @click="toggle"><Icon name="dots-three-vertical" /></button></template>
-                                    <button v-if="schema.can.edit && !schema.iconActions" type="button" class="menu-item" @click="r.edit(row)"><Icon name="pencil-simple" size="18" />ویرایش</button>
-                                    <template v-if="!schema.iconActions"><button v-for="a in actionsOf(row)" :key="a.key" type="button" class="menu-item" :class="{ danger: a.style === 'danger' }" @click="r.run(a, row)"><Icon :name="a.icon" size="18" />{{ a.label }}</button></template>
-                                    <button v-if="schema.can.duplicate" type="button" class="menu-item" @click="r.duplicate(row)"><Icon name="copy" size="18" />کپی</button>
-                                    <button v-if="schema.can.history" type="button" class="menu-item" @click="r.history(row)"><Icon name="clock-counter-clockwise" size="18" />تاریخچه</button>
-                                    <button v-if="schema.can.delete" type="button" class="menu-item danger" @click="r.trash(row)"><Icon name="trash" size="18" />حذف</button>
-                                </Dropdown>
+                                
+                                <div class="flex items-center justify-end gap-1.5"><IconAction v-for="ic in rowIcons(row)" :key="ic.key" :label="ic.label" :icon="ic.icon" :tone="ic.tone" @click="ic.run()" /></div>
                             </template>
                         </div>
                     </td>
@@ -89,12 +87,10 @@ onBeforeUnmount(() => sorters.forEach((s) => s.destroy()))
                 <component :is="target(row) && !trashed ? Link : 'span'" :href="target(row)" class="min-w-0 grow truncate font-bold"><Cell :cell="row.cells[main.name]" /></component>
                 <button v-if="trashed" type="button" class="btn btn-ghost btn-sm" @click="r.restore(row)">بازگردانی</button>
                 <template v-else><Toggle v-if="schema.can.toggle" :model-value="row.active" :label="row.title" @update:model-value="r.toggle(row, $event)" />
-                    <Dropdown><template #trigger="{ toggle }"><button type="button" class="btn btn-ghost btn-icon !size-8" :aria-label="`عملیات ${row.title}`" @click="toggle"><Icon name="dots-three-vertical" /></button></template>
-                        <button v-if="schema.can.edit" type="button" class="menu-item" @click="r.edit(row)"><Icon name="pencil-simple" size="18" />ویرایش</button><button v-for="a in actionsOf(row)" :key="a.key" type="button" class="menu-item" :class="{ danger: a.style === 'danger' }" @click="r.run(a, row)"><Icon :name="a.icon" size="18" />{{ a.label }}</button>
-                        <button v-if="schema.can.duplicate" type="button" class="menu-item" @click="r.duplicate(row)"><Icon name="copy" size="18" />کپی</button><button v-if="schema.can.history" type="button" class="menu-item" @click="r.history(row)"><Icon name="clock-counter-clockwise" size="18" />تاریخچه</button><button v-if="schema.can.delete" type="button" class="menu-item danger" @click="r.trash(row)"><Icon name="trash" size="18" />حذف</button>
-                    </Dropdown></template>
+                    </template>
             </div>
             <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]" :class="schema.can.toggle && !row.active ? 'opacity-60' : ''"><div v-for="c in rest.filter((x) => !x.secondary)" :key="c.name" class="flex min-w-0 items-center gap-1.5"><dt class="shrink-0 text-faint">{{ c.label }}:</dt><dd class="min-w-0 truncate"><Cell :cell="row.cells[c.name]" :type="c.type" /></dd></div></dl>
+            <div v-if="!trashed" class="mt-2.5 flex flex-wrap items-center gap-1.5"><IconAction v-for="ic in rowIcons(row)" :key="ic.key" :label="ic.label" :icon="ic.icon" :tone="ic.tone" @click="ic.run()" /></div>
         </div>
     </div>
 </template>

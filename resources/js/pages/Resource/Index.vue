@@ -2,7 +2,7 @@
 import { Link, router, usePage } from '@inertiajs/vue3'
 import { computed, reactive, ref, watch } from 'vue'
 import DataTable from '../../components/DataTable.vue'
-import Dropdown from '../../components/Dropdown.vue'
+import IconAction from '../../components/IconAction.vue'
 import Empty from '../../components/Empty.vue'
 import SelectField from '../../components/fields/SelectField.vue'
 import Head from '../../components/Head.vue'
@@ -38,10 +38,12 @@ const searching = computed(() => !!(props.params.search || active.value))
     <Head :title="schema.plural" :text="schema.help" :icon="schema.icon" :color="schema.color">
         <a v-for="l in schema.links" :key="l.url" :href="l.url" target="_blank" rel="noopener" class="btn btn-ghost"><Icon :name="l.icon" size="18" />{{ l.label }}</a>
         <button v-if="trash || state.trashed" type="button" class="btn" :class="state.trashed ? 'btn-tint c-rose' : 'btn-ghost'" @click="state.trashed = !state.trashed"><Icon name="trash" size="18" />{{ state.trashed ? 'خروج از سطل زباله' : `سطل زباله (${fa(trash)})` }}</button>
-        <Dropdown v-if="!state.trashed"><template #trigger="{ toggle }"><button type="button" class="btn btn-plain" @click="toggle"><Icon name="dots-three" size="20" />بیشتر</button></template>
-            <button v-if="schema.can.sort" type="button" class="menu-item" @click="arranging = !arranging"><Icon name="arrows-down-up" size="18" />{{ arranging ? 'پایان چیدمان' : 'تغییر ترتیب' }}</button>
-            <a class="menu-item" :href="exportUrl('xlsx')"><Icon name="file-xls" size="18" />خروجی اکسل</a><a class="menu-item" :href="exportUrl('json')"><Icon name="file-text" size="18" />خروجی JSON</a>
-            <button v-if="schema.can.import" type="button" class="menu-item" @click="dialogs.importing = { base: r.base, schema }"><Icon name="file-arrow-up" size="18" />ورود از فایل</button></Dropdown>
+        <template v-if="!state.trashed">
+            <IconAction v-if="schema.can.sort" :label="arranging ? 'پایان چیدمان' : 'تغییر ترتیب'" icon="arrows-down-up" tone="indigo" @click="arranging = !arranging" />
+            <IconAction label="خروجی اکسل" icon="file-xls" tone="emerald" :href="exportUrl('xlsx')" />
+            <IconAction label="خروجی JSON" icon="file-text" tone="amber" :href="exportUrl('json')" />
+            <IconAction v-if="schema.can.import" label="ورود از فایل" icon="file-arrow-up" tone="sky" @click="dialogs.importing = { base: r.base, schema }" />
+        </template>
         <Link v-if="createUrl && !state.trashed" :href="createUrl" class="btn btn-primary"><Icon name="plus" size="18" />{{ schema.label }} تازه</Link>
     </Head>
 
