@@ -100,8 +100,8 @@ final class ResellerOffers
     {
         $offer = $this->prepare($reseller, $bot, $product);
         $min = $this->minPrice($reseller, $product);
-        if ($price < $min) {
-            throw new ShopException('قیمت فروش نمی‌تواند کمتر از قیمت پایه‌ی شما ('.Fa::money($min).') باشد.');
+        if ($price <= $min) {
+            throw new ShopException('قیمت فروش باید بالاتر از قیمت پایه‌ی شما ('.Fa::money($min).') باشد.');
         }
         $offer->price = $price;
         $offer->markup_percent = null;
@@ -114,8 +114,8 @@ final class ResellerOffers
     /** درصد سود نسبت به هزینه‌ی پایه؛ قیمت با تغییر نرخ خودکار به‌روز می‌شود. */
     public function setPercent(Reseller $reseller, Bot $bot, Product $product, int $percent): ResellerOffer
     {
-        if ($percent < 0 || $percent > 1000) {
-            throw new ShopException('درصد سود باید بین ۰ تا ۱۰۰۰ باشد.');
+        if ($percent <= 0 || $percent > 1000) {
+            throw new ShopException('درصد سود باید بیشتر از ۰ و حداکثر ۱۰۰۰ باشد.');
         }
         $offer = $this->prepare($reseller, $bot, $product);
         $cost = $this->minPrice($reseller, $product);

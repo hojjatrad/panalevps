@@ -41,6 +41,12 @@ class Admin extends Authenticatable
     }
 
     /** مجوزها به شکل «بخش.عمل» هستند؛ مثل users.view یا users.*. */
+    /** آیا این مدیر حساب پنل یک نماینده است؟ */
+    public function isReseller(): bool
+    {
+        return Reseller::query()->where('admin_id', $this->id)->exists();
+    }
+
     public function allowed(string $permission): bool
     {
         if (! $this->is_active || $this->role === null || ! $this->role->is_active) {
