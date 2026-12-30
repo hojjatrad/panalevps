@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../../lib/api'
 import { latin } from '../../lib/format'
 import Icon from '../Icon.vue'
+import { fitMenu } from '../../lib/fit'
 
 const props = defineProps({ modelValue: { type: [String, Number, Array, Boolean], default: null }, options: { type: Array, default: () => [] }, multiple: Boolean, clearable: Boolean, placeholder: { type: String, default: 'انتخاب کنید' }, remote: { type: String, default: '' }, id: { type: String, default: '' }, disabled: Boolean, bad: Boolean, groups: { type: Object, default: null } })
 const emit = defineEmits(['update:modelValue', 'blur'])
@@ -51,8 +52,9 @@ async function show() {
 function position() {
     const r = root.value?.getBoundingClientRect()
     if (!r) return
-    const up = innerHeight - r.bottom < 300 && r.top > 300
-    place.value = { left: `${r.left}px`, width: `${Math.max(r.width, 200)}px`, ...(up ? { bottom: `${innerHeight - r.top + 6}px` } : { top: `${r.bottom + 6}px` }) }
+    const width = Math.min(Math.max(r.width, 200), innerWidth - 16)
+    const p = panel.value?.getBoundingClientRect() ?? { height: 320, width }
+    place.value = { ...fitMenu(r, { ...p, height: Math.min(p.height || 320, 320) }, { align: 'start', width }) }
 }
 function hide() { if (open.value) { open.value = false; emit('blur') } }
 function pick(option) {
@@ -97,7 +99,7 @@ onBeforeUnmount(() => { document.removeEventListener('mousedown', outside); remo
         </button>
         <Teleport to="body">
             <Transition name="pop">
-                <div v-if="open" ref="panel" class="menu fixed z-[70]" :style="place">
+                <div v-if="open" ref="panel" class="menu fixed z-[70] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain" :style="place">
                     <div v-if="remote || options.length > 7" class="mb-1 flex items-center gap-2 border-b px-2 pb-1.5">
                         <Icon name="magnifying-glass" size="16" class="text-faint" /><input ref="field" v-model="query" class="h-8 w-full bg-transparent text-[13.5px] outline-none" placeholder="جستجو…" @keydown="key">
                     </div>
